@@ -24,6 +24,12 @@ info**, **Run anyway**), and on macOS the downloaded app has to be released from
 (`xattr -dr com.apple.quarantine "Direction Down Client.app"`). The versions the client downloads itself are not
 quarantined.
 
+### Joining friends on a Mac
+
+macOS asks once whether *Direction Down Client* may find devices on the local network: that is the game it started,
+joining a server over Wi-Fi or a VPN. Without *Allow* no such server answers. The answer can be changed in System Settings,
+**Privacy & Security**, **Local Network**.
+
 ### Finding mods
 
 The search of the Mods page looks at a mod's name, author, address, description and tags, in Russian and English
@@ -119,6 +125,7 @@ the version, the older one the lower number:
 Each is exported from the commit it stands for:
 
 ```bash
+python3 ../direction-down/tools/ci/macos_template.py
 godot --headless --path ../direction-down --export-release "macOS" build/try/0.2.0.zip
 ```
 
