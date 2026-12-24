@@ -7,7 +7,7 @@ if [ -z "$godot" ]; then
 	[ -x "$godot" ] || godot=godot
 fi
 
-# The game's sources, a private repository of their own. Only some scripts need them: they call need_game.
+# The game's sources, a repository of their own. Only some scripts need them: they call need_game.
 game=${GAME:-$root/../direction-down}
 
 need_game() {

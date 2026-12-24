@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copies into the client what it shares with the game: the look of the menus, the rules of mods, the fonts, sounds and
-# texts. The originals are in the game's repository (private); the copies are committed here, so that the client is
+# texts. The originals are in the game's repository; the copies are committed here, so that the client is
 # whole without it, and never edited: change the original, commit it there and run this.
 #
 # Usage: tools/sync.sh [REF]           copies from that commit of the game (main); uncommitted changes do not come along

@@ -36,6 +36,20 @@ static func load_config(path: String) -> Dictionary:
 	return {"mods": mods, "error": ""}
 
 
+## `mods` (entries of server.cfg) and with them those of `loaded` that it does not name but whose release is known: the
+## mods menu and the client keep where a mod came from. So a friend of somebody who just pressed Play can get them too.
+static func with_sources(mods: Array, loaded: Array) -> Array:
+	var out := mods.duplicate()
+	for info: ModInfo in loaded:
+		if info.side != "both" or info.builtin or mods.any(func(e: Dictionary) -> bool: return e.id == info.id):
+			continue
+		var repo := ModLibrary.source_of(info)
+		var entry := {"id": info.id, "repo": repo if "@" in repo else "%s@v%s" % [repo, info.version], "side": "both"}
+		if is_valid_entry(entry):
+			out.append(entry)
+	return out
+
+
 ## Entries come from a config file or over the network; the id becomes a file name.
 static func is_valid_entry(entry: Variant) -> bool:
 	return typeof(entry) == TYPE_DICTIONARY \

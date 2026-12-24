@@ -3,8 +3,8 @@
 One program that installs versions of the game Direction Down from GitHub, keeps several side by side, installs mods
 and starts the chosen version. It needs no server of ours: everything is read from the releases of this repository.
 
-The game itself has a repository of its own, which is private. Its versions are published here, among the releases,
-beside the client's. The server list and joining a server are in the game.
+The game itself has [a repository of its own](https://github.com/vblacksquare/direction-down). Its versions are published
+here, among the releases, beside the client's. The server list and joining a server are in the game.
 
 - [For players](#for-players)
 - [Working on the client](#working-on-the-client)
