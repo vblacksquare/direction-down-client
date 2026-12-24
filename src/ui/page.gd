@@ -1,10 +1,16 @@
 class_name Page
 extends Control
 ## One of the client's pages. Built once; refresh() fills its boxes anew when something changes, keeping the focus
-## where it was.
+## and the scrolled lists where they were.
+
+## Frames until new controls have their places: the box sorts its own, then the scroll sorts the box.
+const LAYOUT_FRAMES := 3
 
 var app: App
 var shell: Shell
+## ScrollContainer -> {"at", "follow"}: where it has to stay while what was filled anew finds its places, and whether
+## the focus was in sight there.
+var _held: Dictionary = {}
 
 
 func setup(p_app: App, p_shell: Shell) -> void:
@@ -49,8 +55,12 @@ func key(c: Control, name: String) -> Control:
 	return c
 
 
-## Fills `box` anew. The focused control of it is focused again (by its "key"), else the one that took its place.
+## Fills `box` anew. The focused control of it is focused again (by its "key"), else the one that took its place. The
+## list it is in stays where it was scrolled.
 func refill(box: Node, fill: Callable) -> void:
+	var scroll := _scroll_of(box)
+	if scroll:
+		_hold(scroll)
 	var had := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	var name := ""
 	var at := -1
@@ -75,6 +85,54 @@ func refill(box: Node, fill: Callable) -> void:
 		var first := first_focus()
 		if first:
 			first.grab_focus()
+
+
+## A list from its top, also if it was filled anew just now.
+func to_top(scroll: ScrollContainer) -> void:
+	scroll.scroll_vertical = 0
+	if _held.has(scroll):
+		_held[scroll] = {"at": 0, "follow": false}
+
+
+## New controls lie at the top of the list until it is laid out: the scroll would follow the focus there, and a list
+## that is empty for a moment has nowhere to be scrolled to.
+func _hold(scroll: ScrollContainer) -> void:
+	if _held.has(scroll):
+		return
+	_held[scroll] = {"at": scroll.scroll_vertical, "follow": _sees_focus(scroll)}
+	var follows := scroll.follow_focus
+	scroll.follow_focus = false
+	for frame in LAYOUT_FRAMES:
+		if not is_inside_tree():
+			break
+		await get_tree().process_frame
+		if not is_instance_valid(scroll):
+			_held.erase(scroll)
+			return
+		scroll.scroll_vertical = _held[scroll].at
+	scroll.follow_focus = follows
+	var follow: bool = _held[scroll].follow
+	_held.erase(scroll)
+	# What the player was at may have moved, say a mod one place down. What was out of sight pulls nothing.
+	if follow and _focus_in(scroll):
+		scroll.ensure_control_visible(_focus_in(scroll))
+
+
+func _focus_in(scroll: ScrollContainer) -> Control:
+	var focus := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	return focus if focus and scroll.is_ancestor_of(focus) else null
+
+
+func _sees_focus(scroll: ScrollContainer) -> bool:
+	var focus := _focus_in(scroll)
+	return focus != null and scroll.get_global_rect().intersects(focus.get_global_rect())
+
+
+static func _scroll_of(box: Node) -> ScrollContainer:
+	var at := box
+	while at and not at is ScrollContainer:
+		at = at.get_parent()
+	return at
 
 
 func _controls(box: Node) -> Array:

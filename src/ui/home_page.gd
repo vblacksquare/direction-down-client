@@ -265,4 +265,4 @@ func _fill_news() -> void:
 		_news.add_child(Kit.wrapped(str(entry.title), 20))
 	var notes := Kit.notes(str(entry.notes), str(entry.title))
 	_news.add_child(Kit.rich(notes, 16) if notes != "" else Kit.wrapped(Kit.word("CL_NO_NOTES"), 16, UiStyle.text_dim))
-	_scroll.scroll_vertical = 0
+	to_top(_scroll)
