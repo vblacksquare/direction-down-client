@@ -1,0 +1,45 @@
+; The client of Direction Down: installs versions of the game and its mods from GitHub and starts them.
+; See README.md.
+
+config_version=5
+
+[application]
+
+config/name="Direction Down Client"
+config/version="1.0.0"
+run/main_scene="res://src/main.tscn"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+config/icon="res://icon.svg"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="DirectionDownClient"
+
+[autoload]
+
+Net="*res://src/autoload/net.gd"
+Hooks="*res://src/autoload/hooks.gd"
+Content="*res://src/autoload/content.gd"
+Mods="*res://src/autoload/mods.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/window_width_override=1440
+window/size/window_height_override=810
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[gui]
+
+common/auto_focus_strategy=1
+
+[internationalization]
+
+locale/fallback="ru"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.031, 0.035, 0.047, 1)

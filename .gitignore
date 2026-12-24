@@ -1,0 +1,11 @@
+# Godot
+.godot/
+
+# Exports, try-outs
+/build/*
+!/build/.gdignore
+
+# Python bytecode
+__pycache__/
+
+.DS_Store

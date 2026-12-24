@@ -1,0 +1,83 @@
+name: Release
+
+# A tag client-v1.2.3 publishes the client here and names it in client.json of the `index` release, which running
+# clients read. The game's versions (tags v1.2.3) and the mod catalogue are published here by the game's own
+# repository: no workflow of this one answers to them.
+on:
+  push:
+    tags: ["client-v*"]
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.8-stable
+  GH_REPO: ${{ github.repository }}
+
+# One release at a time.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  client:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot-download/*.zip
+            ~/godot-download/*.tpz
+          key: godot-export-${{ env.GODOT_VERSION }}
+      - run: tools/ci/setup_godot.sh "$HOME/godot-download" templates
+      - name: Export
+        run: |
+          set -euo pipefail
+          version=${GITHUB_REF_NAME#client-v}
+          # The client compares the index with its own version: they must be the same, or it updates for ever.
+          grep -qxF "config/version=\"$version\"" project.godot \
+            || { echo "project.godot does not say version $version" >&2; exit 1; }
+          # A released client reads the repository its releases are in.
+          jq --arg repo "$GH_REPO" '.repo = $repo' github.json >build/github.json
+          mv build/github.json github.json
+          "$GODOT" --headless --path . --import
+          export_preset() { # export_preset <preset> <output file>
+            mkdir -p "$(dirname "$2")"
+            "$GODOT" --headless --path . --export-release "$1" "$2"
+            # Godot can report a failed export and still exit with 0.
+            test -s "$2"
+          }
+          export_preset "Windows" build/windows/direction-down-client.exe
+          export_preset "Linux" build/linux/direction-down-client.x86_64
+          export_preset "macOS" build/macos/direction-down-client.zip
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tools/ci/release_notes.sh
+          version=${GITHUB_REF_NAME#client-v}
+          mkdir -p build/release build/index
+          "$GODOT" --headless --path . --script res://tools/make_release.gd -- --client \
+            --version="$version" --tag="$GITHUB_REF_NAME" --out="$PWD/build/release" --index="$PWD/build/index" \
+            --notes="$PWD/build/notes.md" --title="$(cat build/title.txt)" \
+            --windows="$PWD/build/windows" --linux="$PWD/build/linux" \
+            --macos="$PWD/build/macos/direction-down-client.zip"
+          # A script that fails in Godot can still exit with 0.
+          test -s build/release/manifest.json
+          test -s build/index/client.json
+          # What a new player downloads by hand.
+          (cd build/windows && zip -qr "$OLDPWD/build/release/direction-down-client-$version-windows.zip" .)
+          tar -C build/linux -czf "build/release/direction-down-client-$version-linux.tar.gz" .
+          cp build/macos/direction-down-client.zip "build/release/direction-down-client-$version-macos.zip"
+          gh release create "$GITHUB_REF_NAME" build/release/* --latest=false \
+            --title "Client $version" --notes-file build/notes.md
+          tools/ci/release_index.sh publish build/index

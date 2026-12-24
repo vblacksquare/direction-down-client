@@ -1,0 +1,21 @@
+# gdlint (gdtoolkit) settings that fit the code as it is written; keys left out keep their defaults.
+# Run: gdlint src mods mods_src templates tools addons
+max-line-length: 220
+max-file-lines: 1500
+max-public-methods: 45
+function-arguments-number: 12
+max-returns: 8
+# Tabs count as one character.
+tab-characters: 1
+# Locals may start with an underscore (they would shadow a member otherwise) or end with one (keyword).
+function-variable-name: "_?[a-z][a-z0-9]*(_[a-z0-9]+)*_?"
+# Style choices of this code base that differ from gdlint's.
+disable:
+  - class-definitions-order
+  - no-elif-return
+  - no-else-return
+  - private-method-call
+  - unused-argument
+excluded_directories: !!set
+  .git: null
+  .godot: null

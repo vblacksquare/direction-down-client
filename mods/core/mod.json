@@ -1,0 +1,11 @@
+{
+	"id": "core",
+	"name": "Direction Down",
+	"version": "0.1.0",
+	"author": "Direction Down",
+	"api": "1.0",
+	"side": "both",
+	"entry": "main.gd",
+	"languages": ["ru", "en"],
+	"description": {"ru": "Базовая игра: всё, что есть без модов.", "en": "The base game: everything there is without mods."}
+}
