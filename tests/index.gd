@@ -26,6 +26,13 @@ func run() -> void:
 	check(str(list.client.manifest).begins_with(ClientConfig.releases_url() + "client-v1.2.0/"), "at its address")
 	eq(str(ReleaseIndex.cached().client.get("version", "")), "1.2.0", "both are kept")
 
+	# While GitHub replaces a list it answers 404 for it: the versions known before stay.
+	set_faults({"status": {"versions.json": 404}})
+	list = ReleaseIndex.fetch()
+	eq([list.error, list.versions.size(), str(list.client.get("version", ""))], ["", 1, "1.2.0"], "a list on its way")
+	eq(ReleaseIndex.cached().versions.size(), 1, "and kept as well")
+	set_faults({})
+
 	# A client's list that cannot be read costs the offer of a newer client, not the game.
 	for broken: String in ["{", "[]", "{\"format\": 1}", "{\"format\": 2, \"client\": {}}"]:
 		write_text(index.path_join("client.json"), broken)

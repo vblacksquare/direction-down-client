@@ -50,7 +50,8 @@ static func _from_index(http: Http) -> Dictionary:
 	if game.error != "" and own.error != "":
 		return {"versions": [], "client": {}, "source": "none", "error": "ERR_NOT_FOUND"}
 	var base := ClientConfig.releases_url()
-	return {"versions": _clean(game.found if game.error == "" else [], base),
+	# GitHub answers 404 for the better part of a minute after a list is replaced: what was known stays.
+	return {"versions": _clean(game.found, base) if game.error == "" else cached().versions,
 		"client": _client(own.found, base) if own.error == "" else {}, "source": "index", "error": "",
 		"fetched": int(Time.get_unix_time_from_system())}
 
