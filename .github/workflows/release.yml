@@ -57,6 +57,7 @@ jobs:
           }
           export_preset "Windows" build/windows/direction-down-client.exe
           export_preset "Linux" build/linux/direction-down-client.x86_64
+          python3 tools/ci/macos_template.py
           export_preset "macOS" build/macos/direction-down-client.zip
       - name: Publish the GitHub release
         env:
