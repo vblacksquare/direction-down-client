@@ -175,7 +175,7 @@ func _fill_head() -> void:
 			_shown = ""
 			_open = ""
 			refresh()
-			_grid_scroll.scroll_vertical = 0, 22)
+			to_top(_grid_scroll), 22)
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_head.add_child(key(chip, "tab_" + id))
 	var reload := Kit.button(Kit.word("CL_CHECK"), app.refresh_mods, 20)
@@ -272,8 +272,8 @@ func _typed() -> void:
 ## After a filter or the order changed: the list from its top.
 func _refilter() -> void:
 	_limit = PAGE_SIZE
-	_grid_scroll.scroll_vertical = 0
 	_fill_list()
+	to_top(_grid_scroll)
 
 
 static func tag_name(tag: String) -> String:
@@ -380,6 +380,9 @@ func _fill_grid(found: Array) -> void:
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 12)
 	flow.add_theme_constant_override("v_separation", 12)
+	# Its height is known before it is laid out, or the list would be short for a moment and flash its top.
+	var lines := ceilf(minf(found.size(), _limit) / columns)
+	flow.custom_minimum_size.y = lines * _card_size.y + (lines - 1.0) * 12.0
 	_grid.add_child(flow)
 	for entry: Dictionary in found.slice(0, _limit):
 		var card := _card(entry)
@@ -394,9 +397,7 @@ func _fill_grid(found: Array) -> void:
 func _show_more() -> void:
 	var first := _limit
 	_limit += PAGE_SIZE
-	var at := _grid_scroll.scroll_vertical
 	_fill_list()
-	_grid_scroll.scroll_vertical = at
 	# On the first of those that came.
 	var found: Array = _result.found
 	if first < found.size() and _rows.has(found[first].id):
@@ -588,7 +589,7 @@ func _show(id: String) -> void:
 	for other: String in _rows:
 		(_rows[other].get_meta("edge") as Control).visible = other == id
 	_fill_detail()
-	_detail_scroll.scroll_vertical = 0
+	to_top(_detail_scroll)
 
 
 # --- The installed ----------------------------------------------------------------

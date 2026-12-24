@@ -238,7 +238,7 @@ func _show(version: String) -> void:
 	for other: String in _rows:
 		(_rows[other].get_meta("edge") as Control).visible = other == version
 	_fill_side()
-	_detail_scroll.scroll_vertical = 0
+	to_top(_detail_scroll)
 
 
 func _fill_side() -> void:
