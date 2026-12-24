@@ -71,6 +71,14 @@ static func mark_healthy() -> void:
 		JsonFile.write(path, current)
 
 
+## Whether this is the first start of a client newer than the one the player had. Says so once.
+static func just_updated() -> bool:
+	var before := str(Prefs.values.last_client)
+	if before != own_version():
+		Prefs.set_value("last_client", own_version())
+	return before != "" and VersionOrder.newer(own_version(), before)
+
+
 ## Whether the index names a newer client than this one and the one installed.
 static func offered(entry: Dictionary) -> bool:
 	var version := str(entry.get("version", ""))

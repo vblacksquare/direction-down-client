@@ -50,6 +50,8 @@
 	"MODS_FILE_SOUND": "звук",
 	"MODS_FILE_DATA": "данные",
 	"MODS_FILE_FILE": "файл",
+	"MODS_SEARCH_HINT": "Поиск: название, автор, тег (крюк, яд…)",
+	"MODS_SEARCH_NONE": "Таких модов нет",
 	"MODS_MORE": "Подробнее",
 	"MODS_NO_DESCRIPTION": "Описания нет",
 	"MODS_VERSION": "Версия %s · %s",

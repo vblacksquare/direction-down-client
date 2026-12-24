@@ -50,6 +50,8 @@
 	"MODS_FILE_SOUND": "sound",
 	"MODS_FILE_DATA": "data",
 	"MODS_FILE_FILE": "file",
+	"MODS_SEARCH_HINT": "Search: name, author, tag (grapple, poison…)",
+	"MODS_SEARCH_NONE": "No mod like that",
 	"MODS_MORE": "Details",
 	"MODS_NO_DESCRIPTION": "No description",
 	"MODS_VERSION": "Version %s · %s",

@@ -5,6 +5,8 @@ extends Control
 
 const PAGES := ["home", "versions", "mods", "settings"]
 const RAIL := 250.0
+## How often a client left open looks for new versions, in milliseconds.
+const CHECK_EVERY := 30 * 60 * 1000
 
 var app: App
 var background: LiveBackground
@@ -27,6 +29,11 @@ var _hint: Label
 var _host: Control
 var _cover: Control
 var _quit_after := 0.0
+var _checked_at := Time.get_ticks_msec()
+## A newer client may have to be offered as soon as nothing else is asked or under way.
+var _update_due := false
+## What the player was already asked about: once a start is enough, the home page keeps a note.
+var _asked_update := ""
 
 
 func _ready() -> void:
@@ -201,6 +208,11 @@ func _process(delta: float) -> void:
 		if scroll and absf(push) > 0.3:
 			scroll.scroll_vertical += int(push * 900.0 * delta)
 	_show_download()
+	if _update_due:
+		_offer_update()
+	if Time.get_ticks_msec() - _checked_at > CHECK_EVERY and not app.occupied():
+		_checked_at = Time.get_ticks_msec()
+		app.refresh()
 	_hint.text = Kit.word("CL_PAD_HINT") if gamepad else ""
 	if _quit_after > 0.0:
 		_quit_after -= delta
@@ -222,7 +234,40 @@ func _show_download() -> void:
 	_download_bar.value = done
 
 
+## Asked by the player: what was put off is offered again.
+func check_updates() -> void:
+	_asked_update = ""
+	_checked_at = Time.get_ticks_msec()
+	app.refresh()
+
+
+## The window of the client's own update, once for each step of it and never over something else.
+func _offer_update() -> void:
+	if _cover or _asking() or app.refreshing or app.occupied():
+		return
+	_update_due = false
+	var what := ""
+	if app.client_ready != "":
+		what = "ready " + app.client_ready
+	elif SelfUpdate.offered(app.index.client):
+		what = str(app.index.client.version)
+	if what != "" and what != _asked_update:
+		show_update()
+
+
+func show_update() -> void:
+	if app.client_ready == "" and app.busy():
+		app.notice.emit("NOTE_BUSY", [], "info")
+		return
+	_asked_update = "ready " + app.client_ready if app.client_ready != "" else str(app.index.client.version)
+	UpdateWindow.open(self, app)
+
+
 func _changed() -> void:
+	_update_due = true
+	if app.client_ready != "" and _updating():
+		# Its window tells so itself.
+		_asked_update = "ready " + app.client_ready
 	_status_line()
 	if page:
 		page.refresh()
@@ -251,6 +296,7 @@ func _game_state(running: bool) -> void:
 	OS.low_processor_usage_mode = running
 	background.process_mode = Node.PROCESS_MODE_DISABLED if running else Node.PROCESS_MODE_INHERIT
 	_quit_after = 0.0
+	_update_due = true
 	if not running:
 		if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MINIMIZED:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
@@ -355,6 +401,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif current != "home":
 			open("home")
 			sound.play("back")
+
+
+func _updating() -> bool:
+	return get_children().any(func(c: Node) -> bool: return c is UpdateWindow and not c.is_queued_for_deletion())
 
 
 func _asking() -> bool:

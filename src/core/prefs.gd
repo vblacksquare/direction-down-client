@@ -12,6 +12,10 @@ const DEFAULTS := {
 	"on_launch": "minimize",
 	# The version started last: before an older one, the saves are copied aside.
 	"last_played": "",
+	# The client that ran last: a newer one says that it was updated.
+	"last_client": "",
+	# The repositories of community mods the player was told about before installing.
+	"trusted_mods": [],
 }
 
 static var values: Dictionary = DEFAULTS.duplicate()

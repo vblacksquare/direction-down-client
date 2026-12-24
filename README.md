@@ -10,6 +10,7 @@ beside the client's. The server list and joining a server are in the game.
 - [Working on the client](#working-on-the-client)
 - [What is shared with the game](#what-is-shared-with-the-game)
 - [Releases](#releases)
+- [The mod catalogue](#the-mod-catalogue)
 - [How it works](#how-it-works)
 - [What the hashes protect from, and what they do not](#what-the-hashes-protect-from-and-what-they-do-not)
 
@@ -22,6 +23,23 @@ No build is signed with a developer certificate. Windows SmartScreen warns about
 info**, **Run anyway**), and on macOS the downloaded app has to be released from quarantine
 (`xattr -dr com.apple.quarantine "Direction Down Client.app"`). The versions the client downloads itself are not
 quarantined.
+
+### Finding mods
+
+The search of the Mods page looks at a mod's name, author, address, description and tags, in Russian and English
+whatever the language of the client. A beginning of a word is enough, and a letter wrong or two swapped is forgiven.
+The buttons *What is inside*, *Mechanics* and *Effects* narrow the list by tags, several at once; each tag shows how
+many of the found mods have it. The order is by best match, popularity, age, last update or name.
+
+A mod that is not by the game's authors is marked *community*. Before the first such install the client says what that
+means: a mod is a program, and whoever installs it trusts its author.
+
+### The client's own updates
+
+The client looks for a newer client at every start and, while it stays open, every half an hour. When there is one a
+window comes up: what is new, *Update* and *Later*. *Update* downloads it into `client/`, beside the one you have, and
+restarts into it by itself; hidden meanwhile, it asks before the restart. *Later* leaves a note on the home page until
+the next start. A new client that does not reach its first screen twice is given up, and the one before it is used.
 
 ### Your folders
 
@@ -62,7 +80,8 @@ tools/test.sh
 
 runs `tests/*.gd`, each against a local stand-in for GitHub (`tests/mock_github.py`, needs python3): install from
 nothing, update by parts, a cut and resumed download, a corrupt file, the API's rate limit, no network, a full disk, a
-client update, mods, and every screen and state.
+client update, mods, their search, and every screen and state; and the crawler's tests (`tests/catalogue_test.py`,
+`tools/test.sh catalogue` alone).
 
 ```bash
 SHOTS=/tmp/client-shots SIZE=1280x720 tools/test.sh screens
@@ -83,8 +102,9 @@ tools/try.sh
 ```
 
 serves exports of the game as releases on this machine and opens the client against them: install the older version,
-update to the newer one (only the changed parts are downloaded), switch between them, install a mod of the catalogue
-(the examples of the game's `mods_src/`), press Play. Ctrl+C stops everything. The client and the game it starts get a
+update to the newer one (only the changed parts are downloaded), switch between them, search the catalogue and install
+a mod of it (the examples of the game's `mods_src/` and two invented community mods, listed by the crawler), press
+Play. Ctrl+C stops everything. The client and the game it starts get a
 home folder of their own, `.home` beside the exports: your settings, profile and saves are not touched. It is kept from
 run to run and started afresh when the builds change, or with `--fresh`.
 
@@ -140,18 +160,19 @@ tools/sync.sh --check
 ```
 
 says what has changed in the game since. A different look can wait. **The rules of mods cannot**
-(`mod_info`, `mod_requirements`, `mod_set`, `mod_library`, `mod_start`, `modpack`, `pck_reader`): with older ones the
-client may call a mod fit for a game that will then refuse it. Bring them here and release a client before the game that
+(`mod_info`, `mod_requirements`, `mod_set`, `mod_library`, `mod_start`, `modpack`, `pck_reader`, `mod_tags` with
+`mod_tags.json`, `mod_contents`): with older ones the client may call a mod fit for a game that will then refuse it. Bring them here and release a client before the game that
 has them. The game's release workflow warns when the copies differ.
 
 ## Releases
 
-Everything is published in this repository, by two workflows that do not know of each other:
+Everything is published in this repository, by three workflows that do not know of each other:
 
 | Tag | Published by | Writes in the `index` release |
 | --- | --- | --- |
 | `client-v1.0.0`: the client | this repository, `.github/workflows/release.yml` | `client.json` |
-| `v0.1.0`: the game | the game's repository, with a token that may write here | `versions.json`, `mods.json`, the mod packs |
+| `v0.1.0`: the game | the game's repository, with a token that may write here | `versions.json` |
+| none: every three hours | this repository, `.github/workflows/catalogue.yml` | `mods.json` ([the mod catalogue](#the-mod-catalogue)) |
 
 Never delete or rename the `index` release (*Versions and mods*): it is what clients read.
 
@@ -173,8 +194,7 @@ Never delete or rename the `index` release (*Versions and mods*): it is what cli
 A running client downloads the new one beside its data and starts it from the next launch on; if the new one fails to
 reach its first screen twice, the client that offered it is started again.
 
-The game's releases use the tools of this repository (`tools/make_release.gd`, `tools/make_catalogue.gd`,
-`tools/ci/`), at the tag that `CLIENT_TAG` in the game's `release.yml` names. After a change of the format of the
+The game's releases use the tools of this repository (`tools/make_release.gd`, `tools/ci/`), at the tag that `CLIENT_TAG` in the game's `release.yml` names. After a change of the format of the
 manifest or of the index, raise it there.
 
 ### Where the address is
@@ -187,6 +207,66 @@ anybody, and the client would run what they publish. With no address the client 
 Mods, makes no request and still starts what is installed. A client built by the release workflow gets the
 repository it is released in. A client run from the sources takes it from the file or the command line.
 
+## The mod catalogue
+
+Git is the database: a mod is a public GitHub repository, its tags are the repository's topics and its own `mod.json`,
+its versions are its releases. The crawler (`tools/catalogue`) reads them and writes one file, `mods.json` of the
+`index` release, which the client downloads whole and searches on the player's machine. Nobody sends anything to us.
+
+### Getting a mod listed
+
+1. A public repository with the topic `direction-down-mod` (the repository's *About* → *Topics*). A fork counts too.
+2. A release tagged `v<version>` with exactly one `.pck`, named `<id>.pck`; `mod.json` in the pack names that id and
+   that version. Drafts and pre-releases are not listed. A `SHA256SUMS` beside the pack is checked if it is there.
+3. It appears within three hours. A mod's template repository does steps 2 by itself when a tag is pushed.
+
+In `mod.json`: `name`, `author`, `description` (a string, or `{"ru": ..., "en": ...}`), `tags` (at most 12, words of
+`shared/mod_tags.json` or your own), `picture` (a .png, .jpg or .webp of the repository at that tag, up to 2 MB and
+4096 pixels a side), `api`, `requires`, `conflicts`, `side`. The repository's other topics count as tags. What the pack
+adds (items, enemies, effects...) is read from its scripts and shown beside what the author says. The release's text is
+what the client shows as new in the version.
+
+### What the crawler makes sure of
+
+* **An id belongs to whoever had it first.** Another repository with the same id is left out, also after the first one
+  is gone. `example_` is for this repository's owner alone, `core` is nobody's.
+* Ten newest versions of a mod; a pack up to 256 MB, its `mod.json` up to 64 KB. A release that was read once is not
+  downloaded again until its file changes. Only the first 100 releases of a repository are seen.
+* Nothing of a mod is run or mounted. A pack is read as bytes (`tools/catalogue/pack.py`), and Godot is given only the
+  texts of its scripts (`tools/scan_contents.gd`).
+* Names, descriptions and notes are cut to size and freed of control characters; the client does so again and shows
+  them as plain text.
+* A run that finds less than half of what the list had, or nothing at all, publishes nothing: the old list stays
+  (*Run workflow* with *force* publishes it anyway). The same if a file of `registry/` cannot be read.
+
+### The owner's hands: `registry/`
+
+| File | Contents |
+| --- | --- |
+| `blocked.json` | `{"repositories": {"owner/name": "why"}, "owners": {"name": "why"}, "ids": {"id": "why"}}`: not listed. |
+| `featured.json` | `{"repositories": [], "ids": []}`: first in the client's list while no words are typed. |
+| `ids.json` | `{"<id>": "owner/name"}`: gives an id to a repository, whoever had it before. |
+
+A change takes effect at the next run. Each run's summary (*Actions* → *Mod catalogue*) says what was left out and why.
+A mod that is blocked stays installed where it already is.
+
+### Limits of GitHub
+
+* The workflow's token allows 1000 API requests an hour; a run uses at most 800 (`--budget`), one for every repository
+  and a few for the search. What does not fit keeps its old entry and goes first next time: up to about 6000
+  repositories a day. It downloads at most 2 GB of new packs a run.
+* The search gives at most 1000 results for one query. Past that the crawler cuts the query by the day the repositories
+  were created; more than 1000 created on one day would not all be seen, and the summary says so.
+* GitHub switches a schedule off after 60 days without a commit in the repository. It sends a mail; *Actions* → *Mod
+  catalogue* → *Enable workflow* brings it back.
+
+By hand, reading only (a `GITHUB_TOKEN` raises the limit, without one it is 60 requests an hour):
+
+```bash
+godot --headless --path . --import
+python3 -I -B tools/catalogue --out=/tmp/catalogue --godot=godot --repos=owner/name,owner/other
+```
+
 ## How it works
 
 The release tagged `index` holds three lists, so that the client needs no API call (60 an hour without a token):
@@ -195,7 +275,7 @@ The release tagged `index` holds three lists, so that the client needs no API ca
 | --- | --- |
 | `versions.json` | Every version of the game: tag, date, channel (`stable` or `test`), title, notes, mod API, sizes, the address of its `manifest.json`. |
 | `client.json` | The newest client, the same way. |
-| `mods.json` | The mod catalogue: name, author, tags, description by language, picture, and every version with its mod API, requirements, conflicts, size and SHA-256. |
+| `mods.json` | The mod catalogue: name, author, repository, tags, description by language, picture, stars and downloads, what the pack adds, and every version with its mod API, requirements, conflicts, size, SHA-256 and notes. A pack is downloaded from the release of its mod's own repository. |
 
 Without `versions.json` and `client.json` the client falls back to the releases API and takes every release that has a
 `manifest.json`; there is no catalogue then. What was read last is kept, so without a network the installed versions
@@ -223,8 +303,9 @@ or changed on the way, a failing disk.
 
 **It does not protect from somebody who can publish releases.** The hashes come from the same releases as the files:
 whoever takes over the repository, or an account that may publish there, can put out a client and a game that pass
-every check, and the client will start them on every player's computer. A mod installed by `owner/repo` has no hash
-at all, and is as trustworthy as its author: a mod is a program.
+every check, and the client will start them on every player's computer. A mod is a program and is as trustworthy as its
+author. The catalogue's SHA-256 says only that the pack is the one the crawler saw: nobody reads what is in it. A mod
+installed by `owner/repo` has no hash at all.
 
 The client asks only GitHub, over https (redirects too), besides an address it was pointed at itself
 (`github.json`, `--github-web`, `--github-api`, `--mods-api`); an address a list or a manifest names elsewhere is
@@ -233,6 +314,7 @@ refused.
 What the owner can do about it:
 
 * Turn on two-factor sign-in (better a passkey or a hardware key) on every account with write access.
+* Block a mod that does harm in `registry/blocked.json`.
 * Give write access, and with it the right to publish releases, to as few as possible; protect the `v*` and
   `client-v*` tags and the `index` release with a repository rule; review changes to `.github/workflows/`.
 * Never keep a token that can write releases outside GitHub Actions.

@@ -1,8 +1,8 @@
 name: Release
 
 # A tag client-v1.2.3 publishes the client here and names it in client.json of the `index` release, which running
-# clients read. The game's versions (tags v1.2.3) and the mod catalogue are published here by the game's own
-# repository: no workflow of this one answers to them.
+# clients read. The game's versions (tags v1.2.3) are published here by the game's own repository: no workflow of this
+# one answers to them. The mod catalogue is catalogue.yml's.
 on:
   push:
     tags: ["client-v*"]

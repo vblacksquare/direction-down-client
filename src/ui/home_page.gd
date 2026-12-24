@@ -100,9 +100,7 @@ func _fill_banner() -> void:
 	var client: Dictionary = app.index.client
 	if app.client_ready != "":
 		_banner.add_child(_note(Kit.word("CL_CLIENT_READY") % app.client_ready, Kit.word("CL_RESTART"),
-			func() -> void:
-				if SelfUpdate.redirect(true):
-					get_tree().quit()))
+			shell.show_update))
 	elif app.job_kind == "client":
 		var column := Kit.column(4)
 		column.add_child(Kit.text(Kit.word("CL_CLIENT_LOADING") % app.job_version, 16))
@@ -111,7 +109,7 @@ func _fill_banner() -> void:
 		_banner.add_child(Kit.slab(column, Vector4(18, 10, 18, 12), 0.94, 8))
 	elif SelfUpdate.offered(client):
 		_banner.add_child(_note(Kit.word("CL_CLIENT_NEW") % client.version, Kit.word("CL_UPDATE"),
-			func() -> void: app.install_client_update()))
+			shell.show_update))
 	var newer := app.update_available()
 	if newer != "" and not app.downloading(newer) and not Library.has_part(newer):
 		_banner.add_child(_note(Kit.word("CL_GAME_NEW") % newer, Kit.word("CL_UPDATE"),

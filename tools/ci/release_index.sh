@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CI only (needs gh, GH_TOKEN and GH_REPO, where releases go): the `index` release holds what the client reads:
-# versions.json, mods.json and the mod packs, which the game's releases write, and client.json, which the client's do.
-# Each repository writes its own files only, so the two never undo each other's.
+# versions.json, which the game's releases write; client.json, which the client's do; and mods.json, which only the
+# crawler writes (.github/workflows/catalogue.yml). Each writes its own file only, so none undoes another's.
 #   release_index.sh fetch <dir> <list>...   brings these lists into <dir>; nothing if there is no index yet
 #   release_index.sh publish <dir>           creates the index release if there is none and uploads <dir>, the lists last
 # A failing gh stops the script: a list that could not be read must never be replaced by a shorter one.

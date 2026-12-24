@@ -1,0 +1,76 @@
+{
+	"format": 1,
+	"groups": [
+		{
+			"id": "kind",
+			"name": {"ru": "Что внутри", "en": "Adds"},
+			"tags": [
+				{"id": "character", "name": {"ru": "персонаж", "en": "character"}, "words": ["characters", "hero", "heroes", "class", "герой", "герои", "героя", "персонаж"]},
+				{"id": "item", "name": {"ru": "предметы", "en": "items"}, "words": ["card", "cards", "relic", "loot", "предмет", "карт", "вещи", "артефакт"]},
+				{"id": "ability", "name": {"ru": "способности", "en": "abilities"}, "words": ["skill", "skills", "spell", "cast", "способност", "умени", "навык", "заклинани"]},
+				{"id": "enemy", "name": {"ru": "враги", "en": "enemies"}, "words": ["enemy", "mob", "mobs", "monster", "враг", "моб", "монстр"]},
+				{"id": "boss", "name": {"ru": "боссы", "en": "bosses"}, "words": ["miniboss", "босс"]},
+				{"id": "map", "name": {"ru": "объекты на карте", "en": "map objects"}, "words": ["maps", "level", "arena", "chest", "altar", "карт", "уровень", "уровни", "арен", "сундук", "алтар", "локаци"]},
+				{"id": "planet", "name": {"ru": "планета", "en": "planet"}, "words": ["planets", "world", "biome", "планет", "мир", "биом"]},
+				{"id": "mode", "name": {"ru": "режим", "en": "mode"}, "words": ["modes", "game mode", "trial", "режим", "испытани"]},
+				{"id": "interface", "name": {"ru": "интерфейс", "en": "interface"}, "words": ["ui", "hud", "menu", "screen", "интерфейс", "меню", "экран"]},
+				{"id": "look", "name": {"ru": "внешний вид", "en": "looks"}, "words": ["look", "skin", "skins", "model", "visual", "sky", "облик", "скин", "вид", "модел", "небо"]},
+				{"id": "sound", "name": {"ru": "звук и музыка", "en": "sound"}, "words": ["sounds", "music", "audio", "звук", "музык"]},
+				{"id": "library", "name": {"ru": "для других модов", "en": "library"}, "words": ["lib", "api", "framework", "utility", "библиотек", "для модов"]}
+			]
+		},
+		{
+			"id": "mechanic",
+			"name": {"ru": "Механики", "en": "Mechanics"},
+			"tags": [
+				{"id": "movement", "name": {"ru": "движение", "en": "movement"}, "words": ["move", "run", "jump", "parkour", "движени", "передвижени", "бег", "прыж", "паркур"]},
+				{"id": "grapple", "name": {"ru": "крюк", "en": "grapple"}, "words": ["hook", "grappling", "rope", "крюк", "кошк", "трос", "зацеп"]},
+				{"id": "flight", "name": {"ru": "полёт", "en": "flight"}, "words": ["fly", "flying", "hover", "jetpack", "полет", "летать", "летающ", "парить"]},
+				{"id": "dash", "name": {"ru": "рывок", "en": "dash"}, "words": ["blink", "teleport", "рывок", "телепорт"]},
+				{"id": "summon", "name": {"ru": "призыв", "en": "summon"}, "words": ["minion", "minions", "pet", "ally", "necro", "призыв", "миньон", "питом", "союзник", "некромант"]},
+				{"id": "turret", "name": {"ru": "турели", "en": "turret"}, "words": ["turrets", "sentry", "tower", "towers", "турел", "башн"]},
+				{"id": "currency", "name": {"ru": "валюта", "en": "currency"}, "words": ["money", "coins", "валют", "деньги", "монет"]},
+				{"id": "trade", "name": {"ru": "торговля", "en": "trade"}, "words": ["shop", "merchant", "vendor", "buy", "sell", "торгов", "магазин", "лавк", "купить"]},
+				{"id": "teams", "name": {"ru": "команды", "en": "teams"}, "words": ["team", "pvp", "versus", "команд", "пвп", "друг против друга"]},
+				{"id": "waves", "name": {"ru": "волны", "en": "waves"}, "words": ["wave", "horde", "волн", "орд"]},
+				{"id": "boss-rush", "name": {"ru": "череда боссов", "en": "boss rush"}, "words": ["bossrush", "boss rush", "подряд", "череда боссов"]},
+				{"id": "defense", "name": {"ru": "оборона", "en": "defense"}, "words": ["defence", "tower defense", "защит", "оборон"]},
+				{"id": "transform", "name": {"ru": "превращение", "en": "transform"}, "words": ["morph", "form", "forms", "shapeshift", "превращени", "облик", "форм", "оборотень"]},
+				{"id": "camera", "name": {"ru": "камера", "en": "camera"}, "words": ["view", "top-down", "topdown", "вид сверху", "камер", "обзор"]},
+				{"id": "puzzle", "name": {"ru": "загадки", "en": "puzzle"}, "words": ["riddle", "lever", "головоломк", "загадк", "рычаг"]},
+				{"id": "weather", "name": {"ru": "погода", "en": "weather"}, "words": ["storm", "rain", "snow", "погод", "буря", "дождь", "снег"]},
+				{"id": "events", "name": {"ru": "события", "en": "events"}, "words": ["event", "событи", "ивент"]},
+				{"id": "difficulty", "name": {"ru": "сложность", "en": "difficulty"}, "words": ["hard", "hardcore", "challenge", "сложност", "хардкор", "трудн"]},
+				{"id": "progression", "name": {"ru": "развитие", "en": "progression"}, "words": ["level up", "unlock", "unlocks", "achievement", "прогресс", "уровни героя", "достижени", "открыти"]},
+				{"id": "melee", "name": {"ru": "ближний бой", "en": "melee"}, "words": ["sword", "spear", "blade", "ближн", "меч", "копь", "клинок"]},
+				{"id": "ranged", "name": {"ru": "дальний бой", "en": "ranged"}, "words": ["gun", "bow", "shoot", "shooter", "дальн", "стрельб", "ружь", "лук", "оружи"]},
+				{"id": "explosives", "name": {"ru": "взрывы", "en": "explosives"}, "words": ["explosion", "bomb", "grenade", "rocket", "взрыв", "бомб", "гранат", "ракет"]},
+				{"id": "building", "name": {"ru": "строительство", "en": "building"}, "words": ["build", "construct", "строит", "постройк", "возвести"]}
+			]
+		},
+		{
+			"id": "effect",
+			"name": {"ru": "Эффекты", "en": "Effects"},
+			"tags": [
+				{"id": "burn", "name": {"ru": "горение", "en": "burn"}, "words": ["fire", "burning", "ignite", "огонь", "огн", "горен", "поджог", "поджиг", "пламя"]},
+				{"id": "poison", "name": {"ru": "яд", "en": "poison"}, "words": ["toxic", "venom", "яд", "отравлени", "токсин"]},
+				{"id": "bleed", "name": {"ru": "кровотечение", "en": "bleed"}, "words": ["bleeding", "blood", "кровотечени", "кровь", "кров"]},
+				{"id": "slow", "name": {"ru": "замедление", "en": "slow"}, "words": ["slowing", "замедл"]},
+				{"id": "freeze", "name": {"ru": "заморозка", "en": "freeze"}, "words": ["frost", "ice", "frozen", "cold", "замороз", "лед", "холод", "мороз"]},
+				{"id": "shock", "name": {"ru": "разряд", "en": "shock"}, "words": ["electric", "lightning", "chain", "разряд", "электр", "молни", "ток"]},
+				{"id": "stun", "name": {"ru": "оглушение", "en": "stun"}, "words": ["daze", "оглуш", "стан"]},
+				{"id": "corrosion", "name": {"ru": "коррозия", "en": "corrosion"}, "words": ["rust", "acid", "корроз", "ржавчин", "кислот"]},
+				{"id": "armor-break", "name": {"ru": "пробитие брони", "en": "armor break"}, "words": ["armor", "shred", "sunder", "брон", "пробити"]},
+				{"id": "barrier", "name": {"ru": "барьер", "en": "barrier"}, "words": ["shield", "shields", "ward", "барьер", "щит"]},
+				{"id": "heal", "name": {"ru": "лечение", "en": "heal"}, "words": ["healing", "regen", "support", "medic", "лечени", "исцелени", "регенерац", "поддержк", "лекарь"]},
+				{"id": "lifesteal", "name": {"ru": "вампиризм", "en": "lifesteal"}, "words": ["leech", "vampire", "вампир", "кража жизни", "крадет жизнь"]},
+				{"id": "crit", "name": {"ru": "криты", "en": "crit"}, "words": ["critical", "крит"]},
+				{"id": "pull", "name": {"ru": "притяжение", "en": "pull"}, "words": ["gravity", "притяж", "притягива", "стягив"]},
+				{"id": "knockback", "name": {"ru": "отбрасывание", "en": "knockback"}, "words": ["push", "knock", "отбрас", "толчок", "отталк"]},
+				{"id": "invisibility", "name": {"ru": "невидимость", "en": "invisibility"}, "words": ["invisible", "stealth", "невидим", "скрытност"]},
+				{"id": "haste", "name": {"ru": "ускорение", "en": "haste"}, "words": ["speed", "speedup", "ускорени", "скорост"]},
+				{"id": "mind-control", "name": {"ru": "подчинение", "en": "mind control"}, "words": ["charm", "control", "dominate", "подчинени", "очарован", "переманить", "контроль разума"]}
+			]
+		}
+	]
+}

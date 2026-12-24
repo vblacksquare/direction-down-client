@@ -30,6 +30,7 @@ func run() -> void:
 	check(root.get_node("Mods").find("example_hook") != null, "a mod of the catalogue is installed (%s)" % [notices])
 	app.select(oldest)
 	await _play(oldest)
+	await _every_mod(newest)
 	if newest == oldest:
 		return
 	eq(app.update_available(), newest, "the newer one is offered")
@@ -41,6 +42,31 @@ func run() -> void:
 	app.select(oldest)
 	eq(app.selected(), oldest, "switched back")
 	await _play(oldest)
+
+
+## Every mod of the catalogue can be had, switched off and on, and the newest game starts with all of them on.
+func _every_mod(version: String) -> void:
+	var ids: Array = app.catalogue.mods.map(func(entry: Dictionary) -> String: return entry.id)
+	var mods := root.get_node("Mods")
+	for id: String in ids:
+		if mods.find(id) == null:
+			await app.install_mod(id)
+		var info: ModInfo = mods.find(id)
+		if not check(info != null, "%s is installed (%s)" % [id, notices.slice(-1)]):
+			continue
+		app.set_mod_enabled(id, false)
+		check(not info.enabled, "%s can be switched off" % id)
+		app.set_mod_enabled(id, true)
+		check(info.enabled, "%s can be switched on" % id)
+	if version not in app.records.map(func(record: Dictionary) -> String: return record.version):
+		await _install(version)
+	app.select(version)
+	await _play(version)
+	var loaded := FileAccess.get_file_as_string(app.launcher.log_path) \
+			.get_slice("[mods] side=client loaded:", 1).get_slice("\n", 0)
+	for id: String in ids:
+		check(id + "@" in loaded, "%s runs in the game" % id)
+	print("try: %s ran with %d mods" % [version, ids.size()])
 
 
 func _play(version: String) -> void:

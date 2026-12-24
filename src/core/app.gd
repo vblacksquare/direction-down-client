@@ -10,6 +10,8 @@ signal changed
 signal notice(key: String, args: Array, kind: String)
 ## The game started (true) or ended (false).
 signal game_state(running: bool)
+## The newer client has been started: this one is to go.
+signal handed_over
 
 var index: Dictionary = {"versions": [], "client": {}, "source": "none", "error": "", "fetched": 0}
 var records: Array = []
@@ -213,6 +215,19 @@ func install_client_update() -> void:
 		_fail("client", found.error)
 		return
 	_start_job(SelfUpdate.job(entry, found.manifest), str(entry.version), "client")
+
+
+## Starts the newer client that was downloaded. False if it did not start.
+func restart_into_update() -> bool:
+	if not SelfUpdate.redirect(true):
+		return false
+	handed_over.emit()
+	return true
+
+
+## Whether something is under way that a restart nobody asked for would break off.
+func occupied() -> bool:
+	return busy() or mod_busy != "" or launcher.is_running()
 
 
 func _start_job(new_job: InstallJob, version: String, kind: String) -> void:

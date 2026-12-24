@@ -85,7 +85,7 @@ until grep -q "mock GitHub on" "$try/.serve.log"; do
 	fi
 	sleep 0.3
 done
-grep -E "^(measure_update|make_catalogue)" "$try/.serve.log" || true
+grep -E "^(measure_update|catalogue):" "$try/.serve.log" || true
 if [ "$mode" = prepare ]; then
 	echo "try: ready. Run tools/try.sh to open the client."
 	exit 0

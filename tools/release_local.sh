@@ -7,7 +7,8 @@
 #   BUILD: an exported game: its folder (Windows, Linux or macOS), or the macOS .zip. Oldest version first.
 #   What the client shows as new in it: a file beside it with the ending .md, laid out as the message of a tag (the
 #   title on the first line, an empty line, Markdown).
-# The mods of the catalogue are packed from the game's sources (GAME=path, ../direction-down by default).
+# The mods of the catalogue are packed from the game's sources (GAME=path, ../direction-down by default) into stand-in
+# repositories, and the crawler makes the catalogue from them (tools/try_mods.py).
 # Example, two neighbouring builds:
 #   tools/release_local.sh build/site 0.1.0=build/windows-old 0.2.0=build/windows --serve
 set -euo pipefail
@@ -48,8 +49,8 @@ platform_of() { # platform_of <build>
 	fi
 }
 
-if [ ! -f "$game/mods_src/catalogue.json" ]; then
-	echo "release_local: $game has no mods_src/catalogue.json: is it on a branch older than its main? (GAME=path)" >&2
+if [ ! -d "$game/mods_src" ] || [ ! -f "$game/tools/pack_mod.gd" ]; then
+	echo "release_local: $game has no mods_src/: is it on a branch older than its main? (GAME=path)" >&2
 	exit 1
 fi
 [ -d "$game/.godot" ] || "$godot" --headless --path "$game" --import >/dev/null 2>&1
@@ -79,13 +80,8 @@ for pair in "${builds[@]}"; do
 	previous=$version
 done
 
-# The mod catalogue of the example mods, so that the client's mod page has something to show.
-packs="$out/.packs"
-mkdir -p "$packs"
-for mod in "$game"/mods_src/*/; do
-	"$godot" --headless --path "$game" --script res://tools/pack_mod.gd -- "${mod%/}" "$packs" >/dev/null
-done
-tool make_catalogue --packs="$packs" --out="$repo/index" --meta="$game/mods_src/catalogue.json" | grep make_catalogue
+# The mod catalogue, so that the client's mod page has something to show: its addresses are of the port it is served on.
+python3 "$root/tools/try_mods.py" --game="$game" --godot="$godot" --site="$out" --port="${serve:-28200}"
 
 if [ -n "$serve" ]; then
 	echo "Serving $out on port $serve (Ctrl+C stops). Try it with:"

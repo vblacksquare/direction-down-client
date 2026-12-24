@@ -100,7 +100,7 @@ func _fill_head() -> void:
 			refresh(), 20)
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_head.add_child(key(chip, "filter_" + id))
-	var reload := Kit.button(Kit.word("CL_CHECK"), app.refresh, 20)
+	var reload := Kit.button(Kit.word("CL_CHECK"), shell.check_updates, 20)
 	reload.disabled = app.refreshing or not ClientConfig.has_repo()
 	reload.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_head.add_child(key(reload, "reload"))

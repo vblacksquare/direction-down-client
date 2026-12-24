@@ -146,7 +146,7 @@ func _fill_disk() -> void:
 	var source := "%s/%s" % [ClientConfig.web, ClientConfig.repo] if ClientConfig.has_repo() else Kit.word("CL_NOT_SET")
 	_right.add_child(Kit.wrapped(source, 15, UiStyle.text_dim))
 	_right.add_child(Kit.wrapped("%s %s" % [Kit.word("CL_CLIENT"), SelfUpdate.own_version()], 17))
-	var check := Kit.button(Kit.word("CL_CHECK_UPDATES"), app.refresh, 20)
+	var check := Kit.button(Kit.word("CL_CHECK_UPDATES"), shell.check_updates, 20)
 	check.disabled = app.refreshing
 	check.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_right.add_child(key(check, "check"))

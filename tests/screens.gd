@@ -101,7 +101,10 @@ func run() -> void:
 	shell.open("mods")
 	await settle(1.5)
 	await shot("10_mods_catalogue")
+	await _search_tour(shell.page as ModsPage)
 	var mods := shell.page as ModsPage
+	mods._show("example_hook")
+	await settle(0.3)
 	mods._show("example_relay")
 	await settle(0.4)
 	await shot("11_mods_needs")
@@ -157,7 +160,29 @@ func run() -> void:
 	app.refresh()
 	await until(func() -> bool: return not app.refreshing and not app.fetching_mods, 20.0, "lists again")
 	await settle(0.5)
+	var update := _update_window()
+	check(update != null and update.step == "offer", "the newer client is offered in a window")
 	await shot("19_client_offered")
+	set_faults({"rate": 1_000_000})
+	update.start()
+	await until(func() -> bool: return app.progress().get("received", 0) > 1_200_000, 40.0, "the client's download")
+	await settle(0.3)
+	await shot("19b_client_loading")
+	update.close()
+	await settle(0.3)
+	await shot("19c_client_loading_hidden")
+	set_faults({})
+	await until(func() -> bool: return app.client_ready != "", 60.0, "the client is there")
+	await settle(0.5)
+	check(_update_window() != null and _update_window().step == "ready", "the restart is asked for")
+	await shot("19d_client_ready")
+	_update_window()._failed("ERR_OFFLINE")
+	await settle(0.3)
+	await shot("19e_client_failed")
+	_close_dialogs()
+	await settle(0.3)
+	eq(_update_window(), null, "put off")
+	await shot("19f_client_ready_note")
 	set_faults({"rate_limit": true, "status": {"versions.json": 404, "client.json": 404}})
 	shell.open("versions")
 	app.refresh()
@@ -332,12 +357,104 @@ func _trouble_shots() -> void:
 	second.queue_free()
 
 
+## The catalogue's search: the groups of tags, words, the order, nothing found and a community mod.
+func _search_tour(mods: ModsPage) -> void:
+	mods._open = "mechanic"
+	mods._fill_list()
+	await settle(0.3)
+	await shot("10b_mods_group_open")
+	mods._toggle_tag("grapple")
+	eq(mods._result.found.size(), 2, "two with a grapple")
+	await settle(0.4)
+	await shot("10c_mods_tag_chosen")
+	mods._open = "order"
+	mods._fill_list()
+	await settle(0.3)
+	await shot("10d_mods_order")
+	eq(mods.back(), true, "back closes the choices")
+	eq(mods._open, "", "closed")
+	mods._toggle_tag("grapple")
+	mods._search.text = "замороска"
+	mods._typed()
+	eq(mods._result.found.size(), 1, "found with a mistake")
+	eq(mods._shown, "frost_lantern", "and shown")
+	await settle(0.6)
+	await shot("10e_mods_typed")
+	mods._install("frost_lantern")
+	await settle(0.4)
+	check(shell.get_children().any(func(c: Node) -> bool: return c is Dialog), "asked about a community mod")
+	await shot("10f_mods_trust")
+	_close_dialogs()
+	eq(Mods.find("frost_lantern"), null, "not installed without a yes")
+	mods._toggle_tag("boss")
+	eq(mods._result.found.size(), 0, "nothing")
+	await settle(0.3)
+	await shot("10g_mods_nothing")
+	var drop := mods._controls(mods._grid).filter(func(c: Control) -> bool:
+		return c.get_meta("key", "") == "drop")
+	eq(drop.size(), 1, "an offer to drop a filter")
+	if drop.size() == 1:
+		(drop[0] as Button).pressed.emit()
+	eq(mods._result.found.size(), 1, "and it finds")
+	mods._search.clear()
+	mods._tags = []
+	mods._refilter()
+	# The gamepad alone: open a group, step into it, take a tag, leave.
+	mods._focus_key(mods._groups, "group_mechanic")
+	_press(JOY_BUTTON_A)
+	await settle(0.3)
+	eq(mods._open, "mechanic", "A opens the group")
+	_press(JOY_BUTTON_DPAD_DOWN)
+	await settle(0.3)
+	var held := view.gui_get_focus_owner()
+	check(held != null and mods._choices.is_ancestor_of(held), "down goes into the choices")
+	_press(JOY_BUTTON_A)
+	await settle(0.3)
+	eq(mods._tags.size(), 1, "A takes the tag")
+	held = view.gui_get_focus_owner()
+	check(held != null and mods._choices.is_ancestor_of(held), "and the focus stays on it")
+	_press(JOY_BUTTON_B)
+	await settle(0.3)
+	eq(mods._open, "", "B closes the choices")
+	eq(shell.current, "mods", "and stays on the page")
+	held = view.gui_get_focus_owner()
+	eq(str(held.get_meta("key", "")) if held else "", "group_mechanic", "on the button that opened them")
+	mods._tags = []
+	mods._search.grab_focus()
+	mods._search.text = "крюк"
+	mods._search.text_submitted.emit("крюк")
+	await settle(0.3)
+	held = view.gui_get_focus_owner()
+	check(held != null and mods._grid.is_ancestor_of(held), "Enter in the search goes to the first found")
+	mods._search.clear()
+	mods._refilter()
+	# The largest text, with the choices open: everything still has its place.
+	Prefs.set_value("text_scale", 1.5)
+	shell.rebuild("mods")
+	await settle(0.6)
+	mods = shell.page as ModsPage
+	mods._open = "kind"
+	mods._toggle_tag("item")
+	await settle(0.5)
+	await shot("10h_mods_large_text")
+	Prefs.set_value("text_scale", 1.0)
+	shell.rebuild("mods")
+	await settle(0.6)
+
+
 func _press(button: JoyButton) -> void:
 	for pressed: bool in [true, false]:
 		var event := InputEventJoypadButton.new()
 		event.button_index = button
 		event.pressed = pressed
 		view.push_input(event)
+
+
+func _update_window() -> UpdateWindow:
+	for child in shell.get_children():
+		if child is UpdateWindow and not child.is_queued_for_deletion():
+			return child
+	return null
 
 
 func _close_dialogs() -> void:
@@ -401,22 +518,42 @@ func _release(version: String, revision: int, title: String, notes: String, date
 
 func _publish_mods() -> void:
 	var list := [
-		["example_relay", "Ретранслятор", "1.0.0", "1.16", ["modes", "maps"], "ring",
+		["example_relay", "Ретранслятор", "1.0.0", "1.16", ["mode", "map", "defense", "waves"], "ring",
 			"Другой способ победить: планета без босса, где держат три маяка, пока корабль набирает заряд.",
 			{"example_looks": "1.0"}],
-		["example_looks", "Облики", "1.2.0", "1.18", ["looks"], "face", "Новые расцветки героев и их следов.", {}],
-		["example_necromancer", "Некромант", "1.0.0", "1.18", ["characters", "items"], "swarm",
+		["example_looks", "Облики", "1.2.0", "1.18", ["look"], "face", "Новые расцветки героев и их следов.", {}],
+		["example_necromancer", "Некромант", "1.0.0", "1.18", ["ability", "item", "summon", "mind-control"], "swarm",
 			"Колокол поднимает убитого врага служить вам, нить на десять секунд переманивает живого.", {}],
-		["example_hook", "Крюк-кошка", "1.4.0", "1.1", ["items"], "climb",
+		["example_hook", "Крюк-кошка", "1.4.0", "1.1", ["ability", "grapple", "movement"], "climb",
 			"Зацепиться за что угодно и долететь: по башням, уступам и даже по крупным врагам.", {}],
-		["example_boss_rush", "Череда боссов", "1.0.0", "1.18", ["bosses", "modes"], "warden",
+		["example_boss_rush", "Череда боссов", "1.0.0", "1.18", ["boss", "mode", "boss-rush"], "warden",
 			"Два босса игры по очереди, потом оба сразу, с передышками между боями.", {}],
-		["example_dungeon", "Подземелье", "0.3.0", "1.18", ["maps"], "towers",
+		["example_dungeon", "Подземелье", "0.3.0", "1.18", ["map", "planet", "puzzle"], "towers",
 			"Планета из залов и коридоров под землёй.", {}],
-		["example_future", "Мод из будущего", "2.0.0", "1.25", ["enemies"], "lineup",
+		["example_future", "Мод из будущего", "2.0.0", "1.25", ["enemy"], "lineup",
 			"Написан для следующей версии игры: в этой не запустится.", {}],
-		["example_shock", "Шоковый наконечник", "1.0.0", "1.0", ["items"], "",
-			"Предмет: удары иногда бьют молнией соседних врагов.", {}]]
+		["example_shock", "Шоковый наконечник", "1.0.0", "1.0", ["item", "shock", "chain-lightning"], "",
+			"Предмет: удары иногда бьют молнией соседних врагов.", {}],
+		["frost_lantern", "Frostbite Lantern", "1.3.0", "1.18", ["item", "freeze", "slow", "lantern"], "face",
+			"Фонарь, чей свет студит врагов вокруг, пока не заморозит.", {}],
+		["sky_tether", "Небесный трос", "0.4.0", "1.18", ["ability", "grapple", "flight"], "climb",
+			"Трос между двумя точками: по нему можно катиться и стрелять на ходу.", {}]]
+	# What a list made by the crawler says beside: who made it, how it is liked, what the pack really adds.
+	var more := {
+		"example_relay": {"downloads": 340, "contents": {"adds": {"mode": 1, "map": 3}, "effects": []}},
+		"example_necromancer": {"downloads": 1210, "featured": true,
+			"contents": {"adds": {"ability": 2, "item": 2}, "effects": ["mind-control"]}},
+		"example_hook": {"downloads": 2450, "stars": 6, "auto_tags": ["item"],
+			"contents": {"adds": {"ability": 1, "item": 1}, "effects": []}},
+		"example_shock": {"downloads": 75, "contents": {"adds": {"item": 1}, "effects": ["shock"], "overrides": true}},
+		"frost_lantern": {"official": false, "repo": "moss-lantern/direction-down-frostbite", "stars": 41,
+			"downloads": 530, "author": "moss lantern", "created": "2026-12-20", "updated": "2026-12-23",
+			"contents": {"adds": {"item": 3, "enemy": 1}, "effects": ["freeze", "slow"]},
+			"description": {"ru": "Фонарь, чей свет студит врагов вокруг, пока не заморозит.",
+				"en": "A lantern whose light chills the enemies around until they freeze."}},
+		"sky_tether": {"official": false, "repo": "tin-orchard/sky-tether", "stars": 3, "downloads": 12,
+			"author": "Tin Orchard", "created": "2026-12-22", "contents": {"adds": {"ability": 1}, "effects": []}},
+	}
 	var packs := work.path_join("packs")
 	var meta_dir := work.path_join("meta")
 	DirAccess.make_dir_recursive_absolute(meta_dir)
@@ -427,7 +564,9 @@ func _publish_mods() -> void:
 			"res://mods/%s/mod.json" % id: JSON.stringify({"id": id, "name": mod[1], "version": mod[2],
 				"api": mod[3], "author": "Direction Down", "requires": mod[7], "description": mod[6]}).to_utf8_buffer(),
 			"res://mods/%s/main.gd" % id: "extends ModBase\n".to_utf8_buffer()})
-		meta[id] = {"tags": mod[4], "description": {"ru": mod[6], "en": mod[1] + ": an example mod."}}
+		meta[id] = {"tags": mod[4], "description": {"ru": mod[6], "en": mod[1] + ": an example mod."},
+			"repo": "owner/" + id, "official": true}
+		meta[id].merge(more.get(id, {}), true)
 		if mod[5] != "":
 			var image := (load("res://art/%s.jpg" % mod[5]) as Texture2D).get_image()
 			image.decompress()

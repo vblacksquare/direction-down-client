@@ -5,7 +5,7 @@ extends RefCounted
 const SIDES := ["server", "client", "both"]
 ## What mod.json may hold.
 const KEYS := ["id", "name", "version", "author", "side", "entry", "languages", "api", "requires", "load_after",
-	"optional", "conflicts", "save_from", "description", "picture", "repo", "patches"]
+	"optional", "conflicts", "save_from", "description", "picture", "tags", "repo", "patches"]
 
 var id := ""
 var name := ""
@@ -41,6 +41,8 @@ var source := ""
 var description: Variant = ""
 var picture := ""
 var repo := ""
+## What it is found by (ModTags), the well formed ones of mod.json "tags".
+var tags: Array = []
 ## Method patches: script of the game -> patch script of the mod (ModPatches).
 var patches: Dictionary = {}
 ## Keys of mod.json the game does not know.
@@ -75,6 +77,7 @@ static func from_json(text: String, path: String) -> ModInfo:
 	m.description = data.get("description", "")
 	m.picture = str(data.get("picture", ""))
 	m.repo = str(data.get("repo", ""))
+	m.tags = ModTags.clean(data.get("tags", []))
 	if typeof(data.get("patches", {})) == TYPE_DICTIONARY:
 		m.patches = data.get("patches", {})
 	else:

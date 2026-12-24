@@ -1,14 +1,12 @@
 class_name CatalogueBuilder
 extends RefCounted
-## Makes or grows the mod catalogue (mods.json and the packs beside it) from a folder of <id>.pck files. Each pack is
-## added as a version of its mod; versions the catalogue already has are kept, so that older games still find one
-## they can run.
+## For the tests only (the published mods.json is made by the crawler, tools/catalogue): makes or grows a mod
+## catalogue (mods.json and the packs beside it) from a folder of <id>.pck files. Each pack is added as a version of
+## its mod; versions the catalogue already has are kept.
 ##
-## godot --headless --path . --script res://tools/make_catalogue.gd -- --packs=DIR --out=DIR [--meta=FILE]
-##     [--date=YYYY-MM-DD]
-##
-## DIR of --out is the index release's. `meta` is JSON by mod id: {"repo", "tags": [], "description": text or
-## {language: text}, "picture": a .jpg/.png/.webp beside the meta file}; what it does not say comes from mod.json.
+## `out` is the index release's folder, `packs` the folder of the packs. `meta` is a JSON file by mod id:
+## {"picture": a .jpg/.png/.webp beside the meta file, and any key of an entry, taken as it is: "repo", "tags",
+## "description", "stars", "official"...}; what it does not say comes from mod.json.
 
 
 ## "" or what went wrong.
@@ -49,6 +47,7 @@ static func build(args: Dictionary) -> String:
 		entry.merge({"name": info.name, "author": info.author, "side": info.side,
 			"repo": str(extra.get("repo", info.repo)), "tags": extra.get("tags", []),
 			"description": extra.get("description", info.description)}, true)
+		entry.merge(extra.duplicate(true), true)
 		var picture := str(extra.get("picture", ""))
 		if picture != "":
 			var from := meta_path.get_base_dir().path_join(picture)
@@ -72,5 +71,4 @@ static func build(args: Dictionary) -> String:
 	catalogue["generated"] = Time.get_datetime_string_from_system(true) + "Z"
 	if JsonFile.write(path, catalogue) != OK:
 		return "cannot write mods.json"
-	print("make_catalogue: %d mods -> %s" % [list.size(), path])
 	return ""

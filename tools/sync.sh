@@ -18,7 +18,9 @@ ref=${1:-main}
 need_game
 
 look=(ink ink_box ink_panel ink_rule ui_style ui_theme hud_style mod_downloader)
-rules=(mod_info mod_requirements pck_reader mod_set mod_library modpack mod_start)
+rules=(mod_info mod_requirements pck_reader mod_set mod_library modpack mod_start mod_tags mod_contents)
+# Read by those scripts from beside themselves.
+data=(mod_tags.json)
 sounds=(ui_hover_01 ui_click_01 ui_click_02 ui_back_01 ui_error_01 ui_slider_01)
 
 commit=$(git -C "$game" rev-parse --verify --quiet "$ref^{commit}") \
@@ -32,11 +34,13 @@ mkdir -p "$from" "$to/shared/sounds" "$to/shared/lang" "$to/assets/fonts" "$to/m
 wanted=(assets/fonts mods/core/lang mods/core/mod.json icon.svg)
 for name in "${look[@]}"; do wanted+=("src/client/$name.gd" "src/client/$name.gd.uid"); done
 for name in "${rules[@]}"; do wanted+=("src/shared/mods/$name.gd" "src/shared/mods/$name.gd.uid"); done
+for name in "${data[@]}"; do wanted+=("src/shared/mods/$name"); done
 for name in "${sounds[@]}"; do wanted+=("mods/core/sounds/ui/$name.wav"); done
 git -C "$game" archive "$commit" -- "${wanted[@]}" | tar -x -C "$from"
 
 # The scripts keep their ids, so that opening the project in the editor does not rewrite anything.
 cp "$from"/src/client/*.gd* "$from"/src/shared/mods/*.gd* "$to/shared/"
+for name in "${data[@]}"; do cp "$from/src/shared/mods/$name" "$to/shared/"; done
 cp "$from"/mods/core/sounds/ui/*.wav "$to/shared/sounds/"
 cp "$from"/assets/fonts/*.ttf "$from"/assets/fonts/OFL*.txt "$to/assets/fonts/"
 # The base game, as far as the client needs it: mods name it in "requires".

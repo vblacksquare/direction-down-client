@@ -20,6 +20,7 @@ func _ready() -> void:
 	Engine.max_fps = 60
 	app = App.new()
 	add_child(app)
+	app.handed_over.connect(get_tree().quit)
 	shell = Shell.new()
 	shell.app = app
 	add_child(shell)
@@ -27,6 +28,8 @@ func _ready() -> void:
 	# Come this far, this client may be started again.
 	await get_tree().process_frame
 	SelfUpdate.mark_healthy()
+	if SelfUpdate.just_updated():
+		app.notice.emit("NOTE_CLIENT_UPDATED", [SelfUpdate.own_version()], "good")
 
 
 func _exit_tree() -> void:

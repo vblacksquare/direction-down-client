@@ -5,6 +5,13 @@ class_name ModStore
 
 const CACHE := "mods.json"
 const PICTURE_MOST := 4 * 1024 * 1024
+## The most pixels of a side of a picture that is unpacked: a small file can hold a huge one.
+const PICTURE_SIDE := 4096
+## Names, descriptions and notes are strangers' words: these lengths are the most of them that are kept.
+const NAME_MOST := 60
+const AUTHOR_MOST := 40
+const TEXT_MOST := 600
+const FOUND_TAGS_MOST := 48
 
 
 ## {"mods": [entries], "error", "source"}. Blocking.
@@ -38,10 +45,14 @@ static func cached() -> Dictionary:
 	return {"mods": clean(data.mods, str(data.get("base", ""))), "error": "", "source": "cache"}
 
 
-## Only what is well formed, with whole addresses, versions newest first.
+## Only what is well formed, with whole addresses, versions newest first. The crawler cleans strangers' words before
+## they get into the list; they are cleaned here again, for a list from anywhere. The keys it added (repo, official,
+## stars, downloads, dates, contents, auto_tags, featured, notes) may be missing: then they are empty.
 static func clean(list: Array, base: String) -> Array:
 	var out: Array = []
 	var id_pattern := RegEx.create_from_string(Modpack.ID_PATTERN)
+	var repo_pattern := RegEx.create_from_string("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+	var own := ClientConfig.repo.get_slice("/", 0).to_lower()
 	for raw: Variant in list:
 		if not raw is Dictionary or id_pattern.search(str(raw.get("id", ""))) == null or str(raw.id) == Mods.CORE_ID:
 			continue
@@ -51,6 +62,8 @@ static func clean(list: Array, base: String) -> Array:
 					and str(v.get("sha256", "")).length() == 64:
 				var version: Dictionary = v.duplicate()
 				version.url = ClientConfig.resolve(str(v.url), base)
+				version.notes = plain_block(v.get("notes", ""), TEXT_MOST)
+				version.date = _date(v.get("date", ""))
 				versions.append(version)
 		if versions.is_empty():
 			continue
@@ -60,14 +73,106 @@ static func clean(list: Array, base: String) -> Array:
 		entry.versions = versions
 		for key: String in ["name", "author", "repo", "side", "picture"]:
 			entry[key] = str(entry.get(key, ""))
+		entry.name = plain_line(entry.name, NAME_MOST)
+		entry.author = plain_line(entry.author, AUTHOR_MOST)
 		if entry.name == "":
 			entry.name = entry.id
 		if entry.picture != "":
 			entry.picture = ClientConfig.resolve(entry.picture, base)
-		if not entry.get("tags") is Array:
-			entry.tags = []
+		if repo_pattern.search(entry.repo.get_slice("@", 0)) == null:
+			entry.repo = ""
+		var description: Variant = entry.get("description", "")
+		if description is Dictionary:
+			var texts := {}
+			for language: Variant in description:
+				texts[str(language)] = plain_block(description[language], TEXT_MOST)
+			entry.description = texts
+		else:
+			entry.description = plain_block(description, TEXT_MOST)
+		entry.tags = ModTags.clean(entry.get("tags"))
+		entry.auto_tags = _found_tags(entry.get("auto_tags"), entry.tags)
+		entry.contents = _contents(entry.get("contents"))
+		for key: String in ["stars", "downloads"]:
+			var number: Variant = entry.get(key, 0)
+			entry[key] = maxi(int(number), 0) if number is float or number is int else 0
+		entry.created = _date(entry.get("created", ""))
+		entry.updated = _date(entry.get("updated", ""))
+		if entry.updated == "":
+			entry.updated = versions[0].date
+		var official: Variant = entry.get("official")
+		entry.official = official if official is bool \
+			else own != "" and entry.repo.get_slice("/", 0).to_lower() == own
+		entry.featured = entry.get("featured") is bool and entry.featured
 		out.append(entry)
 	return out
+
+
+## One line of at most `most` characters, without what has no place in a name: control characters, the ones that
+## turn the direction of text or hide, and marks piled on one letter.
+static func plain_line(value: Variant, most: int) -> String:
+	return " ".join(plain_block(value, most).split("\n", false))
+
+
+## Like plain_line, but lines stay lines.
+static func plain_block(value: Variant, most: int) -> String:
+	if not value is String:
+		return ""
+	var text := (value as String).left(most * 4).replace("\r", "").replace("\t", " ")
+	text = _hidden().sub(text, "", true)
+	text = _marks().sub(text, "$1", true).strip_edges()
+	return text if text.length() <= most else text.left(most - 1).strip_edges() + "…"
+
+
+static var _hidden_pattern: RegEx
+static var _marks_pattern: RegEx
+
+
+static func _hidden() -> RegEx:
+	if _hidden_pattern == null:
+		_hidden_pattern = RegEx.create_from_string("(?!\\n)[\\p{Cc}\\p{Cf}\\p{Co}\\x{2028}\\x{2029}]")
+	return _hidden_pattern
+
+
+static func _marks() -> RegEx:
+	if _marks_pattern == null:
+		_marks_pattern = RegEx.create_from_string("(\\p{M}{2})\\p{M}+")
+	return _marks_pattern
+
+
+static func _date(value: Variant) -> String:
+	var text := str(value).left(10)
+	return text if text.length() == 10 and text[4] == "-" and text[7] == "-" \
+		and text.replace("-", "").is_valid_int() else ""
+
+
+static func _found_tags(value: Variant, named: Array) -> Array:
+	var out: Array = []
+	if value is Array:
+		for tag: Variant in value:
+			if tag is String and ModTags.well_formed(tag) and tag not in named and tag not in out \
+					and out.size() < FOUND_TAGS_MOST:
+				out.append(tag)
+	return out
+
+
+## {"adds": {kind: count}, "effects": [ids], "overrides": bool}, {} if the list does not say.
+static func _contents(value: Variant) -> Dictionary:
+	if not value is Dictionary:
+		return {}
+	var adds := {}
+	var said: Variant = value.get("adds")
+	if said is Dictionary:
+		for kind: Variant in said:
+			var count := int(said[kind]) if said[kind] is float or said[kind] is int else 0
+			if ModTags.well_formed(str(kind)) and count > 0:
+				adds[str(kind)] = mini(count, 9999)
+	var effects: Array = []
+	if value.get("effects") is Array:
+		for effect: Variant in (value.effects as Array).slice(0, 32):
+			var id := plain_line(effect, 48)
+			if id != "":
+				effects.append(id)
+	return {"adds": adds, "effects": effects, "overrides": value.get("overrides") is bool and value.overrides}
 
 
 static func find(mods: Array, id: String) -> Dictionary:
@@ -253,20 +358,28 @@ static func picture(entry: Dictionary) -> Image:
 	var path := ClientConfig.cache_dir().path_join("pictures").path_join(url.md5_text() + "." + url.get_extension())
 	if not FileAccess.file_exists(path):
 		var http := Http.new()
-		var answer := http.fetch(url)
+		var body := PackedByteArray()
+		# Given up as soon as it is too large: the file may have been changed since it was listed.
+		var sink := func(data: PackedByteArray) -> bool:
+			if body.size() + data.size() > PICTURE_MOST:
+				return false
+			body.append_array(data)
+			return true
+		var answer := http.fetch(url, {"sink": sink})
 		http.close()
-		if answer.error != "" or answer.body.size() > PICTURE_MOST:
+		if answer.error != "":
 			return null
 		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f:
-			f.store_buffer(answer.body)
+			f.store_buffer(body)
 	return load_image(path)
 
 
 static func load_image(path: String) -> Image:
 	var data := FileAccess.get_file_as_bytes(path)
-	if data.is_empty():
+	var size := picture_size(data)
+	if size.x <= 0 or size.y <= 0 or size.x > PICTURE_SIDE or size.y > PICTURE_SIDE:
 		return null
 	var image := Image.new()
 	var err := ERR_FILE_UNRECOGNIZED
@@ -275,3 +388,39 @@ static func load_image(path: String) -> Image:
 		"jpg", "jpeg": err = image.load_jpg_from_buffer(data)
 		"webp": err = image.load_webp_from_buffer(data)
 	return image if err == OK and not image.is_empty() else null
+
+
+## Width and height a PNG, JPEG or WebP says it has in its first bytes, (0, 0) if it is none of them.
+static func picture_size(data: PackedByteArray) -> Vector2i:
+	var n := data.size()
+	if n >= 24 and data.decode_u32(0) == 0x474E5089:
+		return Vector2i(_big(data, 16, 4), _big(data, 20, 4))
+	if n >= 4 and data[0] == 0xFF and data[1] == 0xD8:
+		var at := 2
+		while at + 9 <= n and data[at] == 0xFF:
+			var marker := data[at + 1]
+			if marker == 0xFF:
+				at += 1
+			elif marker == 0x01 or (marker >= 0xD0 and marker <= 0xD8):
+				at += 2
+			elif marker >= 0xC0 and marker <= 0xCF and marker not in [0xC4, 0xC8, 0xCC]:
+				return Vector2i(_big(data, at + 7, 2), _big(data, at + 5, 2))
+			else:
+				at += 2 + _big(data, at + 2, 2)
+	if n >= 30 and data.slice(0, 4).get_string_from_ascii() == "RIFF" and data.slice(8, 12).get_string_from_ascii() == "WEBP":
+		match data.slice(12, 16).get_string_from_ascii():
+			"VP8 ":
+				return Vector2i(data.decode_u16(26) & 0x3FFF, data.decode_u16(28) & 0x3FFF)
+			"VP8L":
+				var bits := data.decode_u32(21)
+				return Vector2i((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1)
+			"VP8X":
+				return Vector2i((data.decode_u32(24) & 0xFFFFFF) + 1, (data.decode_u32(26) >> 8) + 1)
+	return Vector2i.ZERO
+
+
+static func _big(data: PackedByteArray, at: int, bytes: int) -> int:
+	var out := 0
+	for i in bytes:
+		out = out << 8 | data[at + i]
+	return out

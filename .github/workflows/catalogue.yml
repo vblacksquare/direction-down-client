@@ -1,0 +1,88 @@
+name: Mod catalogue
+
+# The crawler (tools/catalogue): finds the repositories with the topic direction-down-mod, reads their releases and
+# writes mods.json of the `index` release, which clients read. Nothing else writes that file. It never runs anything
+# of a mod: packs are read as bytes, and Godot is given only the texts of their scripts.
+on:
+  schedule:
+    # Every three hours, away from the full hour, when GitHub's queue is longest.
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Publish even if far fewer mods were found than the list has
+        type: boolean
+        default: false
+
+permissions: {}
+
+env:
+  GODOT_VERSION: 4.8-stable
+  GH_REPO: ${{ github.repository }}
+
+# One run at a time: each reads the list before it and writes the next.
+concurrency:
+  group: catalogue
+  cancel-in-progress: false
+
+jobs:
+  # Reads strangers' files, so it may not write anything.
+  crawl:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      found: ${{ steps.crawl.outputs.found }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/godot-download/*.zip
+          key: godot-editor-${{ env.GODOT_VERSION }}
+      - run: tools/ci/setup_godot.sh "$HOME/godot-download"
+      - name: The list published before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci/release_index.sh fetch build/old mods.json
+      - name: Crawl
+        id: crawl
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: |
+          "$GODOT" --headless --path . --import
+          python3 -I -B tools/catalogue --out=build/index --previous=build/old/mods.json --godot="$GODOT" $FORCE
+          # No file: there is nothing to publish yet.
+          [ ! -f build/index/mods.json ] || echo "found=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.crawl.outputs.found == 'true'
+        with:
+          name: catalogue
+          path: build/index/mods.json
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: crawl
+    if: needs.crawl.outputs.found == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: catalogue
+          path: build/index
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jq -e '.format == 1 and (.mods | type == "array" and length > 0)' build/index/mods.json >/dev/null
+          tools/ci/release_index.sh publish build/index

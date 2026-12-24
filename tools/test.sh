@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The client's tests (tests/*.gd), each against its own local stand-in for GitHub. Needs python3.
+# The client's tests (tests/*.gd), each against its own local stand-in for GitHub, and the crawler's
+# (tests/catalogue_test.py, named "catalogue"). Needs python3.
 # Usage: tools/test.sh [test name...]     PORT: the first port used (28200). TEST_LOGS=dir keeps the logs.
 # SHOTS=dir tools/test.sh screens draws the client without a window and saves a picture of every screen
 # there (SIZE=1280x720 for another size, SHOT_LANG=en for English; macOS).
@@ -26,10 +27,23 @@ if [ ${#names[@]} -eq 0 ]; then
 		name=$(basename "$file" .gd)
 		[ "$name" = run ] || names+=("$name")
 	done
+	names+=(catalogue)
 fi
 port=${PORT:-28200}
 failed=0
 for name in "${names[@]}"; do
+	if [ "$name" = catalogue ]; then
+		if HOME="$owner_home" GODOT="$godot" PORT="$port" python3 -B "$root/tests/catalogue_test.py" \
+				>"$logs/$name.log" 2>&1; then
+			echo "$name: ok"
+		else
+			failed=1
+			grep -E -A8 "^(FAIL|ERROR):" "$logs/$name.log" | head -40 | sed 's/^/  /'
+			echo "$name: FAILED"
+		fi
+		port=$((port + 1))
+		continue
+	fi
 	mock="$work/$name/github"
 	mkdir -p "$mock" "$work/$name/tmp"
 	# (python3 may be a version manager's shim, which looks itself up under the real HOME.)

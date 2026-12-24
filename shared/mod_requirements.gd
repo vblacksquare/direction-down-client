@@ -8,7 +8,7 @@ class_name ModRequirements
 
 ## ModApi.VERSION, which says when it changes. It stands here because this is read before the game's classes are loaded
 ## (ModSet), and naming ModApi would load them.
-const API_VERSION := "1.22"
+const API_VERSION := "1.23"
 
 ## The API the mods are judged against: this game's own. The client (a repository of its own, which has a copy of this
 ## script), which judges them for a game it has not started, sets that version's.
@@ -150,18 +150,21 @@ static func satisfies(version: String, wanted: String) -> bool:
 	var list: Variant = _comparisons(wanted)
 	if list == null:
 		return false
-	return (list as Array).all(func(c: Array) -> bool:
-		var order := compare(version, c[1])
-		match c[0]:
-			">":
-				return order > 0
-			"<":
-				return order < 0
-			"<=":
-				return order <= 0
-			"=", "==":
-				return order == 0
-		return order >= 0)
+	return (list as Array).all(func(c: Array) -> bool: return _meets(compare(version, c[1]), c[0]))
+
+
+## Whether a version that compares as `order` to the one of a range meets its `operator`; none means at least.
+static func _meets(order: int, operator: String) -> bool:
+	match operator:
+		">":
+			return order > 0
+		"<":
+			return order < 0
+		"<=":
+			return order <= 0
+		"=", "==":
+			return order == 0
+	return order >= 0
 
 
 ## [[operator, version]], null if `wanted` is no range.
@@ -213,7 +216,7 @@ static func describe(reason: Array) -> String:
 			return "cannot run beside the mod %s %s: switch one of them off" % reason.slice(1)
 		"MODS_BAD_RANGE":
 			return "mod.json: \"%s\" names for %s the versions \"%s\", which cannot be read" % reason.slice(1)
-	return str(reason)
+	return str(reason)  # gdlint: ignore=max-returns
 
 
 ## -1, 0 or 1. Numbers separated by dots, a missing one is 0; "v" in front and a suffix like "-beta" are ignored.

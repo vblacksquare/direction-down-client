@@ -1,9 +1,16 @@
 class_name ModsPage
 extends Page
 ## The mods: the catalogue of GitHub and those installed. Both are judged against the chosen version of the game.
+## The catalogue is searched on this machine (ModSearch): by words, by tags of three groups and in a chosen order.
 
 ## The narrowest a card of the catalogue gets; they share the width of the list.
 const CARD_WIDTH := 196.0
+## Cards made at once: the rest wait for "show more", so that a long list stays quick.
+const PAGE_SIZE := 48
+## Typing is followed after a pause this long.
+const TYPING_PAUSE := 0.12
+## The kinds of things a mod may add, in the order they are told.
+const ADDS := ["character", "item", "ability", "enemy", "boss", "map", "planet", "mode", "interface", "look", "sound"]
 
 ## The frames of the game already cut into covers, by name.
 var _covers: Dictionary = {}
@@ -11,10 +18,13 @@ var _card_size := Vector2(CARD_WIDTH, CARD_WIDTH)
 var _grid_width := 0.0
 
 var _head: HBoxContainer
-var _filters: HFlowContainer
+var _groups: HFlowContainer
+var _panel: InkPanel
+var _choices: HFlowContainer
 var _search: LineEdit
+var _typing: Timer
 var _status: InkPanel
-var _fitting: HBoxContainer
+var _chosen: HFlowContainer
 var _grid: Container
 var _grid_scroll: ScrollContainer
 var _detail: VBoxContainer
@@ -22,10 +32,20 @@ var _detail_scroll: ScrollContainer
 var _side: Control
 var _repo: LineEdit
 var _tab := "catalogue"
-var _tag := ""
+## The tags a mod has to have, the order, and the group whose choices are open ("kind", ..., "order" or "").
+var _tags: Array = []
+var _order := "relevance"
+var _open := ""
 var _only_fitting := false
+var _limit := PAGE_SIZE
+var _result := {"found": [], "counts": {}}
+## Ids of the mods the chosen version can run, for the list and the version they were told for.
+var _fits: Dictionary = {}
+var _fits_for: Array = []
 var _shown := ""
 var _rows: Dictionary = {}
+## Address -> the frames that wait for that picture.
+var _frames: Dictionary = {}
 
 
 func build() -> void:
@@ -41,18 +61,30 @@ func build() -> void:
 	_search.custom_minimum_size = Vector2(230, 0)
 	_search.placeholder_text = Kit.word("CL_SEARCH")
 	_search.clear_button_enabled = true
-	_search.text_changed.connect(func(_t: String) -> void: _fill_list())
+	_search.max_length = 80
+	_search.text_changed.connect(func(_t: String) -> void: _typing.start())
+	_search.text_submitted.connect(func(_t: String) -> void:
+		_typed()
+		if _rows.has(_shown):
+			(_rows[_shown] as Control).grab_focus())
 	tools.add_child(_search)
-	_filters = HFlowContainer.new()
-	_filters.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_filters.add_theme_constant_override("h_separation", 8)
-	_filters.add_theme_constant_override("v_separation", 6)
-	tools.add_child(_filters)
+	_typing = Timer.new()
+	_typing.one_shot = true
+	_typing.wait_time = TYPING_PAUSE
+	_typing.timeout.connect(_typed)
+	add_child(_typing)
+	_groups = _flow()
+	_groups.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tools.add_child(_groups)
+
+	_choices = _flow()
+	_panel = Kit.slab(_choices, Vector4(14, 8, 14, 8), 0.93, 7)
+	column.add_child(_panel)
 
 	var line := Kit.row(14)
 	column.add_child(line)
-	_fitting = Kit.row(0)
-	line.add_child(_fitting)
+	_chosen = _flow()
+	line.add_child(_chosen)
 	_status = Kit.strip("", 15, Color(UiStyle.bone, 0.9), 700.0)
 	_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(_status)
@@ -78,6 +110,14 @@ func build() -> void:
 	app.refresh_mods()
 
 
+static func _flow() -> HFlowContainer:
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 6)
+	flow.mouse_filter = Control.MOUSE_FILTER_PASS
+	return flow
+
+
 func _resized() -> void:
 	if _tab == "catalogue" and absf(_grid_scroll.size.x - _grid_width) > 2.0:
 		_fill_list.call_deferred()
@@ -85,8 +125,6 @@ func _resized() -> void:
 
 func refresh() -> void:
 	refill(_head, _fill_head)
-	refill(_filters, _fill_filters)
-	refill(_fitting, _fill_fitting)
 	_fill_status()
 	_fill_list()
 
@@ -98,16 +136,30 @@ func first_focus() -> Control:
 
 
 func stick_scroll() -> ScrollContainer:
-	return _detail_scroll if _detail_scroll.is_ancestor_of(get_viewport().gui_get_focus_owner()) else _grid_scroll
+	var held := get_viewport().gui_get_focus_owner()
+	return _detail_scroll if held and _detail_scroll.is_ancestor_of(held) else _grid_scroll
 
 
 func back() -> bool:
+	if _open != "":
+		var was := _open
+		_open = ""
+		_fill_list()
+		_focus_key(_groups, "group_" + was)
+		return true
 	if _search.has_focus() or (_repo and is_instance_valid(_repo) and _repo.has_focus()):
 		var first := first_focus()
 		if first:
 			first.grab_focus()
 		return true
 	return false
+
+
+func _focus_key(box: Node, name: String) -> void:
+	for c: Control in _controls(box):
+		if str(c.get_meta("key", "")) == name:
+			c.grab_focus()
+			return
 
 
 func _fill_head() -> void:
@@ -121,6 +173,7 @@ func _fill_head() -> void:
 		var chip := Kit.chip(words, id == _tab, func() -> void:
 			_tab = id
 			_shown = ""
+			_open = ""
 			refresh()
 			_grid_scroll.scroll_vertical = 0, 22)
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -131,35 +184,102 @@ func _fill_head() -> void:
 	_head.add_child(key(reload, "reload"))
 
 
-func _fill_filters() -> void:
+## The buttons that open the choices: the three groups of tags and the order.
+func _fill_groups() -> void:
 	if _tab != "catalogue":
 		return
-	var tags: Array = []
-	for entry: Dictionary in app.catalogue.mods:
-		for tag: Variant in entry.tags:
-			if str(tag) not in tags:
-				tags.append(str(tag))
-	tags.sort()
-	if _tag != "" and _tag not in tags:
-		_tag = ""
-	for tag: String in [""] + tags:
-		var chip := Kit.chip(Kit.word("CL_ALL") if tag == "" else tag_name(tag), tag == _tag, func() -> void:
-			_tag = tag
-			refresh(), 17)
-		_filters.add_child(key(chip, "tag_" + tag))
+	for group: Dictionary in ModTags.groups():
+		var chosen := _tags.filter(func(t: String) -> bool: return ModTags.group_of(t) == group.id).size()
+		var words := str(group.name.get(_language(), group.name.en))
+		if chosen > 0:
+			words += " · %d" % chosen
+		_groups.add_child(key(_group_button(words, group.id), "group_" + str(group.id)))
+	_groups.add_child(key(_group_button(Kit.word("CL_ORDER") % Kit.word("CL_ORDER_" + _order.to_upper()), "order"),
+		"group_order"))
 
 
-## Beside the words on compatibility: whether only what fits the chosen version is shown.
-func _fill_fitting() -> void:
-	if _tab != "catalogue" or app.selected() == "":
+func _group_button(words: String, id: String) -> Button:
+	return Kit.chip(words + ("  ▴" if _open == id else "  ▾"), _open == id, func() -> void:
+		_open = "" if _open == id else id
+		_fill_list(), 17)
+
+
+## The choices of the open group: its tags with how many of the found mods have each, or the orders.
+func _fill_choices() -> void:
+	if _open == "order":
+		for order: String in ModSearch.ORDERS:
+			var chip := Kit.chip(Kit.word("CL_ORDER_" + order.to_upper()), order == _order, func() -> void:
+				_order = order
+				_open = ""
+				_refilter()
+				_focus_key(_groups, "group_order"), 16)
+			_choices.add_child(key(chip, "order_" + order))
 		return
-	var fitting := Kit.chip(Kit.word("CL_FITTING") % app.selected(), _only_fitting, func() -> void:
-		_only_fitting = not _only_fitting
-		refresh(), 16)
-	_fitting.add_child(key(fitting, "fitting"))
+	for group: Dictionary in ModTags.groups():
+		if group.id != _open:
+			continue
+		for tag: Dictionary in group.tags:
+			var id := str(tag.id)
+			var count := int(_result.counts.get(id, 0))
+			if count == 0 and id not in _tags:
+				continue
+			var chip := Kit.chip("%s  %d" % [tag_name(id), count], id in _tags, _toggle_tag.bind(id), 16)
+			_choices.add_child(key(chip, "tag_" + id))
+	if _choices.get_child_count() == 0:
+		_choices.add_child(Kit.text(Kit.word("CL_NO_TAGS_HERE"), 15, UiStyle.text_dim))
+
+
+## What narrows the list now, each to be taken off with a press; and whether only what fits the version is shown.
+func _fill_chosen() -> void:
+	if _tab != "catalogue":
+		return
+	if app.selected() != "":
+		var fitting := Kit.chip(Kit.word("CL_FITTING") % app.selected(), _only_fitting, func() -> void:
+			_only_fitting = not _only_fitting
+			_refilter(), 16)
+		_chosen.add_child(key(fitting, "fitting"))
+	for tag: String in _tags:
+		var chip := Kit.chip(tag_name(tag) + "  ✕", true, _toggle_tag.bind(tag), 16)
+		_chosen.add_child(key(chip, "chosen_" + tag))
+	if not _tags.is_empty() or _search.text.strip_edges() != "":
+		var count := Kit.text(Kit.word("CL_FOUND") % _result.found.size(), 15, UiStyle.text_dim)
+		count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_chosen.add_child(count)
+	_chosen.custom_minimum_size.x = _chosen_width()
+
+
+## The row of chosen filters shares its line with the status, which keeps its own width.
+func _chosen_width() -> float:
+	var wide := 0.0
+	for child: Control in _chosen.get_children():
+		wide += child.get_combined_minimum_size().x + 8.0
+	return minf(wide, size.x * 0.62)
+
+
+func _toggle_tag(tag: String) -> void:
+	if tag in _tags:
+		_tags.erase(tag)
+	else:
+		_tags.append(tag)
+	_refilter()
+
+
+func _typed() -> void:
+	_typing.stop()
+	_refilter()
+
+
+## After a filter or the order changed: the list from its top.
+func _refilter() -> void:
+	_limit = PAGE_SIZE
+	_grid_scroll.scroll_vertical = 0
+	_fill_list()
 
 
 static func tag_name(tag: String) -> String:
+	if ModTags.known(tag):
+		return ModTags.name_of(tag, TranslationServer.get_locale().get_slice("_", 0))
+	# Words the lists before the vocabulary used.
 	var name := "CL_TAG_" + tag.to_upper()
 	var words := Kit.word(name)
 	return tag if words == name else words
@@ -185,31 +305,49 @@ func _fill_status() -> void:
 
 func _fill_list() -> void:
 	if _tab == "catalogue":
-		var found := _found()
-		if found.filter(func(e: Dictionary) -> bool: return e.id == _shown).is_empty():
-			_shown = "" if found.is_empty() else str(found[0].id)
+		_result = _find(_search.text, _tags, _only_fitting)
+		var found: Array = _result.found
+		var near := found.slice(0, _limit)
+		if near.filter(func(e: Dictionary) -> bool: return e.id == _shown).is_empty():
+			_shown = "" if near.is_empty() else str(near[0].id)
+		refill(_groups, _fill_groups)
+		refill(_choices, _fill_choices if _open != "" else func() -> void: pass)
+		refill(_chosen, _fill_chosen)
 		refill(_grid, _fill_grid.bind(found))
 	else:
 		var mine := _mine()
 		if mine.filter(func(m: ModInfo) -> bool: return m.id == _shown).is_empty():
 			_shown = "" if mine.is_empty() else mine[0].id
+		refill(_groups, _fill_groups)
+		refill(_choices, func() -> void: pass)
+		refill(_chosen, _fill_chosen)
 		refill(_grid, _fill_installed.bind(mine))
+	_panel.visible = _tab == "catalogue" and _open != ""
 	_fill_detail()
+
+
+func _find(words: String, tags: Array, only_fitting: bool) -> Dictionary:
+	var allowed: Variant = null
+	if only_fitting:
+		var told := [app.catalogue.mods, ModRequirements.game_api]
+		if _fits_for.size() != 2 or not is_same(_fits_for[0], told[0]) or _fits_for[1] != told[1]:
+			_fits_for = told
+			_fits = {}
+			for entry: Dictionary in app.catalogue.mods:
+				if not ModStore.best(entry).is_empty():
+					_fits[entry.id] = true
+		allowed = _fits
+	return ModSearch.of(app.catalogue.mods).query(words, tags, _order, allowed)
 
 
 func _language() -> String:
 	return TranslationServer.get_locale().get_slice("_", 0)
 
 
-func _found() -> Array:
-	var words := _search.text.strip_edges().to_lower()
-	return app.catalogue.mods.filter(func(e: Dictionary) -> bool:
-		if _tag != "" and _tag not in e.tags:
-			return false
-		if _only_fitting and ModStore.best(e).is_empty():
-			return false
-		return words == "" or words in ("%s %s %s %s %s" % [e.name, e.id, e.author,
-			ModStore.describe(e, _language()), " ".join(e.tags)]).to_lower())
+## Words of strangers are shown as they are: a name that happens to be a key of a text is not translated.
+static func _theirs(label: Label) -> Label:
+	label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	return label
 
 
 func _mine() -> Array:
@@ -223,10 +361,13 @@ func _mine() -> Array:
 
 func _fill_grid(found: Array) -> void:
 	_rows = {}
+	_frames = {}
 	if found.is_empty():
-		var words := "CL_NOTHING_FOUND" if not app.catalogue.mods.is_empty() else \
-			"CL_CHECKING" if app.fetching_mods else "CL_NO_CATALOGUE"
-		_grid.add_child(Kit.strip(Kit.word(words), 18, Color(UiStyle.bone, 0.9), 420.0))
+		if app.catalogue.mods.is_empty():
+			var words := "CL_CHECKING" if app.fetching_mods else "CL_NO_CATALOGUE"
+			_grid.add_child(Kit.strip(Kit.word(words), 18, Color(UiStyle.bone, 0.9), 420.0))
+		else:
+			_fill_nothing()
 		return
 	_grid_width = _grid_scroll.size.x
 	# What the list has for itself: less the margin and the bar of its scroll.
@@ -234,16 +375,67 @@ func _fill_grid(found: Array) -> void:
 	var width := maxf(_grid_width - 16.0 - bar, CARD_WIDTH * 2.0 + 12.0)
 	var columns := maxi(int((width + 12.0) / (CARD_WIDTH + 12.0)), 2)
 	var wide := floorf((width - (columns - 1) * 12.0) / columns)
-	_card_size = Vector2(wide, (wide - 16.0) * 9.0 / 16.0 + TextScale.px(20) * 1.4 + TextScale.px(14) * 1.5
-		+ TextScale.px(15) * 1.4 + 22.0)
+	_card_size = Vector2(wide, (wide - 16.0) * 9.0 / 16.0 + TextScale.px(20) * 1.4 + TextScale.px(14) * 1.4 * 3.0
+		+ TextScale.px(15) * 1.4 + 18.0)
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 12)
 	flow.add_theme_constant_override("v_separation", 12)
 	_grid.add_child(flow)
-	for entry: Dictionary in found:
+	for entry: Dictionary in found.slice(0, _limit):
 		var card := _card(entry)
 		_rows[entry.id] = card
 		flow.add_child(key(card, "m_" + str(entry.id)))
+	if found.size() > _limit:
+		var more := Kit.button(Kit.word("CL_MORE") % (found.size() - _limit), _show_more, 20)
+		more.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_grid.add_child(key(more, "more"))
+
+
+func _show_more() -> void:
+	var first := _limit
+	_limit += PAGE_SIZE
+	var at := _grid_scroll.scroll_vertical
+	_fill_list()
+	_grid_scroll.scroll_vertical = at
+	# On the first of those that came.
+	var found: Array = _result.found
+	if first < found.size() and _rows.has(found[first].id):
+		(_rows[found[first].id] as Control).grab_focus()
+
+
+## Nothing is found: the offer to take off the filter that hides the most.
+func _fill_nothing() -> void:
+	_grid.add_child(Kit.strip(Kit.word("CL_NOTHING_FOUND"), 18, Color(UiStyle.bone, 0.9), 420.0))
+	var offers: Array = []
+	var words := _search.text.strip_edges()
+	if words != "":
+		offers.append([_find("", _tags, _only_fitting).found.size(), Kit.word("CL_THE_WORDS") % words, func() -> void:
+			_search.clear()
+			_refilter()])
+	for tag: String in _tags:
+		offers.append([_find(words, _tags.filter(func(t: String) -> bool: return t != tag), _only_fitting).found.size(),
+			tag_name(tag), _toggle_tag.bind(tag)])
+	if _only_fitting:
+		offers.append([_find(words, _tags, false).found.size(), Kit.word("CL_FITTING") % app.selected(), func() -> void:
+			_only_fitting = false
+			_refilter()])
+	offers.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var best: Array = offers[0] if not offers.is_empty() and offers[0][0] > 0 else []
+	var button := Kit.button(Kit.word("CL_DROP") % [best[1], best[0]] if not best.is_empty()
+		else Kit.word("CL_DROP_ALL"), func() -> void:
+			if best.is_empty():
+				_search.clear()
+				_tags = []
+				_only_fitting = false
+				_refilter()
+			else:
+				(best[2] as Callable).call()
+			var first := first_focus()
+			if first:
+				first.grab_focus(), 18)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_grid.add_child(key(button, "drop"))
 
 
 func _card(entry: Dictionary) -> Button:
@@ -253,7 +445,7 @@ func _card(entry: Dictionary) -> Button:
 	card.clip_contents = true
 	card.pressed.connect(_show.bind(entry.id))
 	card.focus_entered.connect(_show.bind(entry.id))
-	var column := Kit.column(2)
+	var column := Kit.column(1)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(column)
 	column.position = Vector2(8, 8)
@@ -261,13 +453,25 @@ func _card(entry: Dictionary) -> Button:
 	var picture := _picture(entry, str(entry.name))
 	picture.custom_minimum_size = Vector2(_card_size.x - 16, (_card_size.x - 16) * 9.0 / 16.0)
 	column.add_child(picture)
-	var name := Kit.caption(str(entry.name), 20)
-	name.clip_text = true
-	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	column.add_child(name)
-	var author := Kit.text(str(entry.author), 14, UiStyle.text_dim)
+	var name := _theirs(Kit.caption(str(entry.name), 20))
+	var author := _theirs(Kit.text(str(entry.author), 14, UiStyle.text_dim))
+	var kind := Kit.text(Kit.word("CL_OFFICIAL" if entry.official else "CL_COMMUNITY"), 14,
+		UiStyle.spirit if entry.official else UiStyle.gold)
+	var tags := _theirs(Kit.text(", ".join(entry.tags.slice(0, 4).map(func(t: String) -> String:
+		return tag_name(t))), 14, Color(UiStyle.bone, 0.75)))
+	var stats := Kit.text(_stats(entry), 14, UiStyle.text_dim)
+	var who := Kit.row(8)
+	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	author.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	who.add_child(author)
+	who.add_child(kind)
+	for line: Control in [name, who, tags, stats]:
+		if line is Label:
+			(line as Label).clip_text = true
+			(line as Label).text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		column.add_child(line)
 	author.clip_text = true
-	column.add_child(author)
+	author.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var mark := _state_tag(entry)
 	if mark:
 		column.add_child(mark)
@@ -280,6 +484,22 @@ func _card(entry: Dictionary) -> Button:
 	edge.size = Vector2(_card_size.x - 12, 5)
 	card.set_meta("edge", edge)
 	return card
+
+
+## Stars, downloads and when it was renewed, what of them there is.
+func _stats(entry: Dictionary) -> String:
+	var parts := PackedStringArray()
+	if entry.stars > 0:
+		parts.append("★ %s" % _short(entry.stars))
+	if entry.downloads > 0:
+		parts.append("↓ %s" % _short(entry.downloads))
+	if entry.updated != "":
+		parts.append(Kit.date(entry.updated))
+	return "  ·  ".join(parts)
+
+
+static func _short(n: int) -> String:
+	return str(n) if n < 10000 else Kit.word("CL_THOUSANDS") % (n / 1000)
 
 
 func _state_tag(entry: Dictionary) -> Control:
@@ -304,9 +524,11 @@ func _picture(entry: Dictionary, name: String) -> Control:
 	frame.draw.connect(_draw_blank.bind(frame, name))
 	if url == "":
 		return frame
-	if shell.pictures.has(url):
+	if shell.pictures.get(url) != null:
 		frame.texture = shell.pictures[url]
-	else:
+		return frame
+	(_frames.get_or_add(url, []) as Array).append(frame)
+	if not shell.pictures.has(url):
 		shell.pictures[url] = null
 		_fetch_picture(entry, url)
 	return frame
@@ -348,7 +570,15 @@ func _fetch_picture(entry: Dictionary, url: String) -> void:
 		return
 	owner_shell.pictures[url] = ImageTexture.create_from_image(image)
 	if owner_shell.page is ModsPage:
-		owner_shell.page.refresh()
+		(owner_shell.page as ModsPage)._show_picture(url)
+
+
+func _show_picture(url: String) -> void:
+	for frame: Variant in _frames.get(url, []):
+		if is_instance_valid(frame):
+			(frame as TextureRect).texture = shell.pictures[url]
+			(frame as TextureRect).queue_redraw()
+	_frames.erase(url)
 
 
 func _show(id: String) -> void:
@@ -463,7 +693,7 @@ func _fill_catalogue_detail() -> void:
 	var picture := _picture(entry, str(entry.name))
 	picture.custom_minimum_size = Vector2(0, clampf(size.x * 0.18, 150.0, 240.0))
 	_detail.add_child(picture)
-	_detail.add_child(Kit.wrapped(str(entry.name), 26))
+	_detail.add_child(_theirs(Kit.wrapped(str(entry.name), 26)))
 	var installed := Mods.find(entry.id)
 	var newest := ModStore.best(entry)
 	var shown_version: Dictionary = newest if not newest.is_empty() else entry.versions[0]
@@ -475,7 +705,13 @@ func _fill_catalogue_detail() -> void:
 		facts.append(Kit.bytes(int(shown_version.size)))
 	if str(shown_version.get("date", "")) != "":
 		facts.append(Kit.date(str(shown_version.date)))
-	_detail.add_child(Kit.wrapped("  ·  ".join(facts), 15, UiStyle.text_dim))
+	_detail.add_child(_theirs(Kit.wrapped("  ·  ".join(facts), 15, UiStyle.text_dim)))
+	var standing := PackedStringArray([Kit.word("CL_OFFICIAL_LONG" if entry.official else "CL_COMMUNITY_LONG")])
+	if entry.stars > 0:
+		standing.append("★ %s" % _short(entry.stars))
+	if entry.downloads > 0:
+		standing.append(Kit.word("CL_DOWNLOADS") % _short(entry.downloads))
+	_detail.add_child(Kit.wrapped("  ·  ".join(standing), 15, UiStyle.spirit if entry.official else UiStyle.gold))
 
 	var buttons := HFlowContainer.new()
 	buttons.add_theme_constant_override("h_separation", 10)
@@ -485,7 +721,7 @@ func _fill_catalogue_detail() -> void:
 	if state == "available" or state == "update":
 		var words := "CL_PHASE_DOWNLOADING" if app.mod_busy == entry.id else \
 			"CL_UPDATE" if state == "update" else "CL_INSTALL"
-		var install := Kit.primary(Kit.word(words), func() -> void: app.install_mod(entry.id), 28)
+		var install := Kit.primary(Kit.word(words), func() -> void: _install(entry.id), 28)
 		install.disabled = app.mod_busy != ""
 		buttons.add_child(key(install, "main"))
 	if installed:
@@ -501,14 +737,87 @@ func _fill_catalogue_detail() -> void:
 		_detail.add_child(Kit.wrapped(Kit.word("CL_INSTALLED_VERSION") % installed.version, 15, UiStyle.spirit))
 
 	_detail.add_child(UiTheme.rule())
-	_detail.add_child(Kit.wrapped(ModStore.describe(entry, _language()), 16, Color(UiStyle.bone, 0.88)))
+	_detail.add_child(_theirs(Kit.wrapped(ModStore.describe(entry, _language()), 16, Color(UiStyle.bone, 0.88))))
+	_adds(entry)
 	_needs(shown_version)
-	if not entry.tags.is_empty():
-		_detail.add_child(Kit.wrapped(", ".join(entry.tags.map(func(t: Variant) -> String:
-			return tag_name(str(t)))), 14, UiStyle.text_dim))
+	var tags: Array = entry.tags + entry.auto_tags
+	if not tags.is_empty():
+		_detail.add_child(_theirs(Kit.wrapped(Kit.word("CL_TAGS") % ", ".join(tags.map(func(t: String) -> String:
+			return tag_name(t))), 14, UiStyle.text_dim)))
+	if str(shown_version.get("notes", "")) != "":
+		_detail.add_child(Kit.caption(Kit.word("CL_VERSION_NOTES") % str(shown_version.version), 18))
+		# Their words: a plain label, so that nothing in them is read as markup.
+		_detail.add_child(_theirs(Kit.wrapped(str(shown_version.notes), 15, Color(UiStyle.bone, 0.8))))
 	if entry.versions.size() > 1:
 		var others: Array = entry.versions.map(func(v: Dictionary) -> String: return str(v.version))
 		_detail.add_child(Kit.wrapped(Kit.word("CL_ALL_VERSIONS") % ", ".join(others), 14, UiStyle.text_dim))
+	if entry.repo != "":
+		var repo: String = entry.repo.get_slice("@", 0)
+		_detail.add_child(_theirs(Kit.wrapped("github.com/" + repo, 14, UiStyle.text_dim)))
+		var page := Kit.quiet(Kit.word("CL_OPEN_PAGE"), func() -> void: OS.shell_open("https://github.com/" + repo), 18)
+		page.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_detail.add_child(key(page, "page"))
+
+
+## What the pack really brings, as the crawler read it: "3 items, 1 enemy; effects: burning, slowness".
+func _adds(entry: Dictionary) -> void:
+	var contents: Dictionary = entry.contents
+	if contents.is_empty():
+		return
+	var parts := PackedStringArray()
+	var things := PackedStringArray()
+	for kind: String in ADDS:
+		if contents.adds.has(kind):
+			things.append(counted(int(contents.adds[kind]), Kit.word("CL_ADDS_" + kind.to_upper())))
+	if not things.is_empty():
+		parts.append(", ".join(things))
+	if not contents.effects.is_empty():
+		parts.append(Kit.word("CL_EFFECTS") % ", ".join(contents.effects.map(func(id: String) -> String:
+			return tag_name(id.replace("_", "-")))))
+	if contents.overrides:
+		parts.append(Kit.word("CL_OVERRIDES"))
+	if parts.is_empty():
+		return
+	_detail.add_child(Kit.caption(Kit.word("CL_WHAT_ADDS"), 18))
+	_detail.add_child(_theirs(Kit.wrapped("\n".join(parts), 15, Color(UiStyle.bone, 0.85))))
+
+
+## "3 предмета": `forms` are "предмет|предмета|предметов", or "item|items" in a language with two.
+static func counted(n: int, forms: String) -> String:
+	var words := forms.split("|")
+	var at := 0 if n == 1 else 1
+	if words.size() == 3:
+		var tens := n % 100
+		var ones := n % 10
+		at = 0 if ones == 1 and tens != 11 else 1 if ones >= 2 and ones <= 4 and (tens < 12 or tens > 14) else 2
+	return "%d %s" % [n, words[mini(at, words.size() - 1)]]
+
+
+## Installs a mod of the catalogue; before the first install of one that is not the game's own, with what it needs,
+## the player is told whose word it is trusted on.
+func _install(id: String) -> void:
+	var whose: Array = []
+	for item: Array in ModStore.plan(app.catalogue.mods, id).items:
+		var entry: Dictionary = item[0]
+		if not entry.official:
+			var repo: String = entry.repo.get_slice("@", 0)
+			whose.append([repo if repo != "" else str(entry.id), str(entry.name)])
+	_trusting(whose, func() -> void: app.install_mod(id))
+
+
+## Runs `action` once the player has been told about each of `whose` ([key kept in the settings, name]) that they
+## have not been told about before.
+func _trusting(whose: Array, action: Callable) -> void:
+	var fresh := whose.filter(func(w: Array) -> bool: return w[0] not in Prefs.values.trusted_mods)
+	if fresh.is_empty():
+		action.call()
+		return
+	var names := ", ".join(fresh.map(func(w: Array) -> String:
+		return "«%s» (%s)" % [w[1], w[0]] if w[1] != w[0] else str(w[0])))
+	Dialog.ask(shell, Kit.word("CL_TRUST_TITLE"), Kit.word("CL_TRUST_ASK") % names, Kit.word("CL_INSTALL"),
+		func() -> void:
+			Prefs.set_value("trusted_mods", Prefs.values.trusted_mods + fresh.map(func(w: Array) -> String: return w[0]))
+			action.call())
 
 
 ## What a version of the catalogue needs and cannot run beside, each with how it stands here.
@@ -561,7 +870,7 @@ func _fill_installed_detail() -> void:
 		buttons.add_theme_constant_override("h_separation", 10)
 		var entry := ModStore.find(app.catalogue.mods, info.id)
 		if not entry.is_empty() and ModStore.state(entry) == "update":
-			var update := Kit.primary(Kit.word("CL_UPDATE"), func() -> void: app.install_mod(info.id), 24)
+			var update := Kit.primary(Kit.word("CL_UPDATE"), func() -> void: _install(info.id), 24)
 			update.disabled = app.mod_busy != ""
 			buttons.add_child(key(update, "main"))
 		buttons.add_child(key(Kit.button(Kit.word("CL_DELETE"), _ask_remove.bind(info.id), 20), "remove"))
@@ -642,8 +951,13 @@ func _fill_from_repo() -> void:
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_repo = field
 	var take := func() -> void:
-		if field.text.strip_edges() != "":
-			app.install_repo(field.text)
+		var text := field.text.strip_edges()
+		if text == "":
+			return
+		var parts := text.trim_prefix("https://").trim_prefix("github.com/").get_slice("@", 0).split("/", false)
+		var repo := "%s/%s" % [parts[0], parts[1].trim_suffix(".git")] if parts.size() >= 2 else text
+		var theirs := parts.size() >= 2 and parts[0].to_lower() != ClientConfig.repo.get_slice("/", 0).to_lower()
+		_trusting([[repo, repo]] if theirs else [], func() -> void: app.install_repo(text))
 	field.text_submitted.connect(func(_t: String) -> void: take.call())
 	row.add_child(key(field, "repo"))
 	var button := Kit.button(Kit.word("CL_INSTALL"), take, 20)
