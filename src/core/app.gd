@@ -13,6 +13,9 @@ signal game_state(running: bool)
 ## The newer client has been started: this one is to go.
 signal handed_over
 
+## How long the report of a crash is waited for.
+const CRASH_REPORT_SECONDS := 6
+
 var index: Dictionary = {"versions": [], "client": {}, "source": "none", "error": "", "fetched": 0}
 var records: Array = []
 var launcher := Launcher.new()
@@ -357,6 +360,8 @@ func _process(_delta: float) -> void:
 		if code != 0:
 			var lines := launcher.errors_in_log()
 			notice.emit("ERR_GAME_CRASHED", [code, "\n".join(lines)], "bad")
+		elif launcher.opened:
+			_look_for_crash()
 		# The game has its own menu of mods: it may have changed them. What waited for it to close is put in place.
 		var held := ModStore.waiting()
 		rescan()
@@ -365,6 +370,17 @@ func _process(_delta: float) -> void:
 			notice.emit("NOTE_MOD_INSTALLED", [_mod_names(placed)], "good")
 		game_state.emit(false)
 		changed.emit()
+
+
+## An opened game has no exit code: macOS writes a report of a crash, a little later.
+func _look_for_crash() -> void:
+	for i in CRASH_REPORT_SECONDS:
+		await get_tree().create_timer(1.0).timeout
+		if launcher.is_running():
+			return
+		if launcher.crash_report() != "":
+			notice.emit("ERR_GAME_CRASHED", [1, "\n".join(launcher.errors_in_log())], "bad")
+			return
 
 
 func _exit_tree() -> void:
