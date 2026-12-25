@@ -26,9 +26,10 @@ quarantined.
 
 ### Joining friends on a Mac
 
-macOS asks once whether *Direction Down Client* may find devices on the local network: that is the game it started,
-joining a server over Wi-Fi or a VPN. Without *Allow* no such server answers. The answer can be changed in System Settings,
-**Privacy & Security**, **Local Network**.
+macOS asks once whether *Direction Down* may find devices on the local network: joining a server over Wi-Fi or a VPN, or
+being one for others. Without *Allow* the servers around are seen in the list but cannot be joined. The answer can be
+changed in System Settings, **Privacy & Security**, **Local Network**. (A game started by a client before 1.0.3 is judged by
+the answer given for *Direction Down Client*.)
 
 ### Finding mods
 
