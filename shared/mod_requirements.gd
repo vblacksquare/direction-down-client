@@ -8,7 +8,7 @@ class_name ModRequirements
 
 ## ModApi.VERSION, which says when it changes. It stands here because this is read before the game's classes are loaded
 ## (ModSet), and naming ModApi would load them.
-const API_VERSION := "1.24"
+const API_VERSION := "1.25"
 
 ## The API the mods are judged against: this game's own. The client (a repository of its own, which has a copy of this
 ## script), which judges them for a game it has not started, sets that version's.
