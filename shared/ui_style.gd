@@ -14,8 +14,8 @@ const FONTS: PackedStringArray = ["regular", "semibold", "bold", "display"]
 static var ink := Ink.INK
 ## Text, icons, health.
 static var bone := Ink.BONE
-## The hero's ghostly matter: what is ready, the focus.
-static var spirit := Ink.SPIRIT
+## The accent: what is chosen, ready or in focus. Its name is from the time it was ghostly, and mods use it.
+static var spirit := Ink.ACCENT
 ## Danger only.
 static var blood := Ink.BLOOD
 static var gold := Color("#e8c56a")
@@ -67,7 +67,7 @@ static func font_path(face: String) -> String:
 static func _apply() -> void:
 	ink = _colors.get("ink", Ink.INK)
 	bone = _colors.get("bone", Ink.BONE)
-	spirit = _colors.get("spirit", Ink.SPIRIT)
+	spirit = _colors.get("spirit", Ink.ACCENT)
 	blood = Access.danger(_colors.get("blood", Ink.BLOOD))
 	gold = _colors.get("gold", Color("#e8c56a"))
 	raised = _colors.get("raised", Color("#1c1e25"))
@@ -77,8 +77,9 @@ static func _apply() -> void:
 	track = _colors.get("track", Color(bone, 0.16))
 	hp = _colors.get("hp", bone)
 	hp_trail = _colors.get("hp_trail", Color(blood, 0.85))
-	barrier = _colors.get("barrier", spirit)
-	mana = _colors.get("mana", spirit)
+	# Ghostly unless a mod recolours the accent or them.
+	barrier = _colors.get("barrier", _colors.get("spirit", Ink.SPIRIT))
+	mana = _colors.get("mana", _colors.get("spirit", Ink.SPIRIT))
 	HudStyle.forget_fonts()
 	if UiTheme.installed:
 		UiTheme.apply()

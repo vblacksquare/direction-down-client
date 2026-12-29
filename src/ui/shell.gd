@@ -3,8 +3,14 @@ extends Control
 ## The client's one screen: the game's frames behind, the rail of pages on the left, the page, and over them notes,
 ## questions and the cover shown while the game runs.
 
+## A frame of `covers` is there.
+signal cover_came
+
 const PAGES := ["home", "versions", "mods", "settings"]
 const RAIL := 250.0
+## The side of the maw and the width of the name at the head of the rail, pixels.
+const MARK := 112.0
+const NAME := 184.0
 ## How often a client left open looks for new versions, in milliseconds.
 const CHECK_EVERY := 30 * 60 * 1000
 
@@ -17,8 +23,17 @@ var page: Page
 var current := ""
 ## Pictures of the catalogue's mods, by address: a texture, or null while it is on its way.
 var pictures: Dictionary = {}
+## Addresses no picture came from: they stay null in `pictures`.
+var no_picture: Dictionary = {}
+## Frames of the game that covers are cut from, by name: a texture, or null while it is on its way.
+var covers: Dictionary = {}
 var gamepad := false
 
+## The pages opened so far, by name. They are kept: to build one takes several frames' time.
+var _pages: Dictionary = {}
+## Those of them that something has changed for while another page was shown.
+var _stale: Dictionary = {}
+var _slide: Tween
 var _rail: Control
 var _nav: Dictionary = {}
 var _status: Label
@@ -52,6 +67,9 @@ func _ready() -> void:
 	focus_mark = FocusMark.new()
 	add_child(focus_mark)
 	app.changed.connect(_changed)
+	app.checking.connect(func() -> void:
+		if page:
+			page.tell_checking())
 	app.notice.connect(_notice)
 	app.game_state.connect(_game_state)
 	rebuild()
@@ -68,6 +86,13 @@ func rebuild(to: String = "") -> void:
 	_build_rail()
 	var was := to if to != "" else current
 	current = ""
+	page = null
+	for old: Page in _pages.values():
+		old.process_mode = Node.PROCESS_MODE_DISABLED
+		_host.remove_child(old)
+		old.queue_free()
+	_pages.clear()
+	_stale.clear()
 	open(was if was != "" else "home", false)
 
 
@@ -76,28 +101,73 @@ func open(name: String, animate: bool = true) -> void:
 		return
 	current = name
 	if page:
-		var old := page
-		page = null
-		old.process_mode = Node.PROCESS_MODE_DISABLED
-		_host.remove_child(old)
-		old.queue_free()
-	match name:
-		"versions": page = VersionsPage.new()
-		"mods": page = ModsPage.new()
-		"settings": page = SettingsPage.new()
-		_: page = HomePage.new()
-	_host.add_child(page)
-	page.setup(app, self)
+		_put_away(page)
+	if _pages.has(name):
+		page = _pages[name]
+		page.process_mode = Node.PROCESS_MODE_INHERIT
+		page.show()
+		if _stale.has(name):
+			page.refresh()
+	else:
+		match name:
+			"versions": page = VersionsPage.new()
+			"mods": page = ModsPage.new()
+			"settings": page = SettingsPage.new()
+			_: page = HomePage.new()
+		_pages[name] = page
+		_host.add_child(page)
+		page.setup(app, self)
+	_stale.erase(name)
+	page.opened()
 	# The frames are seen on the first page; the others cover them with their panels.
 	background.dim = 0.0 if name == "home" else 0.45
 	for id: String in _nav:
 		_mark_nav(_nav[id], id == name)
 	_layout()
 	if animate:
-		Kit.appear(page, Vector2(36, 0))
+		_slide = Kit.appear(page, Vector2(36, 0))
 	var first := page.first_focus()
 	if first:
 		first.grab_focus()
+
+
+## Out of sight until it is opened again, at its place even if it was still sliding in.
+func _put_away(old: Page) -> void:
+	if _slide:
+		_slide.kill()
+		_slide = null
+	old.position = Vector2.ZERO
+	old.modulate.a = 1.0
+	old.hide()
+	old.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## Reads the picture of a mod of the catalogue, once. The page of the mods is told when it is there, or will not be.
+func fetch_picture(entry: Dictionary) -> void:
+	var url := str(entry.picture)
+	if pictures.has(url):
+		return
+	pictures[url] = null
+	var image: Image = await Worker.run(get_tree(), ModStore.picture.bind(entry))
+	if image:
+		pictures[url] = ImageTexture.create_from_image(image)
+	else:
+		no_picture[url] = true
+	if _pages.has("mods"):
+		(_pages["mods"] as ModsPage).show_picture(url)
+
+
+## Reads a frame of the game for `covers`, once and beside the drawing: unpacking one takes longer than a frame has.
+func fetch_cover(which: String) -> void:
+	if covers.has(which):
+		return
+	covers[which] = null
+	var path := "res://art/%s.jpg" % which
+	ResourceLoader.load_threaded_request(path)
+	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await get_tree().process_frame
+	covers[which] = ResourceLoader.load_threaded_get(path)
+	cover_came.emit()
 
 
 func _build_rail() -> void:
@@ -119,10 +189,7 @@ func _build_rail() -> void:
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var column := Kit.column(2)
 	margin.add_child(column)
-	var title := Kit.column(-TextScale.px(16))
-	title.add_child(Kit.caption("Direction", 50))
-	title.add_child(Kit.caption("Down", 50, UiStyle.spirit))
-	column.add_child(title)
+	column.add_child(_name_of_the_game())
 	column.add_theme_constant_override("separation", 0)
 	column.add_child(UiTheme.rule())
 	column.add_child(Kit.gap(26))
@@ -158,9 +225,24 @@ func _build_rail() -> void:
 	_status_line()
 
 
+## The game's logo as the head of the rail: the maw above its name.
+func _name_of_the_game() -> Control:
+	var box := Kit.column(2)
+	var mark := LogoMark.new()
+	mark.custom_minimum_size = Vector2.ONE * MARK
+	mark.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(mark)
+	var title := LogoTitle.new()
+	title.behind = UiStyle.ink
+	title.custom_minimum_size = Vector2(NAME, NAME * LogoTitle.ASPECT)
+	title.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(title)
+	return box
+
+
 func _mark_nav(b: Button, on: bool) -> void:
 	if on:
-		var slab := InkBox.make(UiStyle.bone, Vector2(18, 2), Vector2(6, 8), 2)
+		var slab := InkBox.make(UiStyle.spirit, Vector2(18, 2), Vector2(6, 8), 2)
 		for state in ["normal", "hover", "pressed", "hover_pressed"]:
 			b.add_theme_stylebox_override(state, slab)
 		for state in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color"]:
@@ -269,6 +351,9 @@ func _changed() -> void:
 		# Its window tells so itself.
 		_asked_update = "ready " + app.client_ready
 	_status_line()
+	for id: String in _pages:
+		if id != current:
+			_stale[id] = true
 	if page:
 		page.refresh()
 

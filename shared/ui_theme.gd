@@ -1,7 +1,7 @@
 class_name UiTheme
 ## Look of every menu and panel, in the HUD's style (see Ink): no frames, slabs of ink with torn edges, a heavy
-## leaning face for headings and buttons. What the mouse is on turns to bone with ink text; the focus is a
-## ghostly stroke under it. Installed into Godot's default theme at start, so all controls get it without
+## leaning face for headings and buttons. What the mouse is on turns to the accent with ink text; the focus is a
+## stroke of it under. Installed into Godot's default theme at start, so all controls get it without
 ## overrides of their own.
 
 static var installed := false
@@ -33,7 +33,7 @@ static func apply() -> void:
 		t.set_font("font", type, HudStyle.display())
 		t.set_font_size("font_size", type, TextScale.px(22))
 		t.set_stylebox("normal", type, InkBox.make(UiStyle.raised, pad, lean, 1))
-		t.set_stylebox("hover", type, InkBox.make(UiStyle.bone, pad, lean, 1))
+		t.set_stylebox("hover", type, InkBox.make(UiStyle.spirit, pad, lean, 1))
 		t.set_stylebox("pressed", type, InkBox.make(UiStyle.spirit, pad, lean, 1))
 		t.set_stylebox("hover_pressed", type, InkBox.make(UiStyle.spirit, pad, lean, 1))
 		t.set_stylebox("disabled", type, InkBox.make(Color(UiStyle.raised, 0.5), pad, lean, 1))
@@ -63,8 +63,8 @@ static func apply() -> void:
 
 	# Sliders: a stroke, bone where it is filled.
 	t.set_stylebox("slider", "HSlider", InkBox.make(UiStyle.track, Vector2(0, 4), Vector2.ZERO, 3))
-	t.set_stylebox("grabber_area", "HSlider", InkBox.make(UiStyle.bone, Vector2(0, 4), Vector2.ZERO, 3))
-	t.set_stylebox("grabber_area_highlight", "HSlider", InkBox.make(UiStyle.bone, Vector2(0, 4), Vector2.ZERO, 3))
+	t.set_stylebox("grabber_area", "HSlider", InkBox.make(UiStyle.spirit, Vector2(0, 4), Vector2.ZERO, 3))
+	t.set_stylebox("grabber_area_highlight", "HSlider", InkBox.make(UiStyle.spirit, Vector2(0, 4), Vector2.ZERO, 3))
 	t.set_icon("grabber", "HSlider", _grabber(UiStyle.bone))
 	t.set_icon("grabber_highlight", "HSlider", _grabber(UiStyle.spirit))
 
@@ -76,7 +76,7 @@ static func apply() -> void:
 
 	# The lists that drop from an OptionButton.
 	t.set_stylebox("panel", "PopupMenu", InkBox.make(UiStyle.ink, Vector2(6, 8), Vector2(4, 4), 6))
-	t.set_stylebox("hover", "PopupMenu", InkBox.make(UiStyle.bone, Vector2(6, 0), Vector2(4, 4), 9))
+	t.set_stylebox("hover", "PopupMenu", InkBox.make(UiStyle.spirit, Vector2(6, 0), Vector2(4, 4), 9))
 	t.set_stylebox("separator", "PopupMenu", InkBox.line(Color(UiStyle.bone, 0.3), Vector2.ZERO))
 	t.set_font("font", "PopupMenu", HudStyle.font(400))
 	t.set_font_size("font_size", "PopupMenu", TextScale.px(16))
@@ -119,13 +119,13 @@ static func heading(text: String, size: int = 24) -> Label:
 	return l
 
 
-## Makes a button the main one of its page: a slab of bone, ink text.
+## Makes a button the main one of its page: a slab of the accent, ink text; bone under the mouse.
 static func primary(b: Button) -> void:
 	var pad := Vector2(18, 6)
 	var lean := Vector2(8, 10)
-	b.add_theme_stylebox_override("normal", InkBox.make(UiStyle.bone, pad, lean, 6))
-	b.add_theme_stylebox_override("hover", InkBox.make(UiStyle.spirit, pad, lean, 6))
-	b.add_theme_stylebox_override("pressed", InkBox.make(UiStyle.spirit, pad, lean, 6))
+	b.add_theme_stylebox_override("normal", InkBox.make(UiStyle.spirit, pad, lean, 6))
+	b.add_theme_stylebox_override("hover", InkBox.make(UiStyle.bone, pad, lean, 6))
+	b.add_theme_stylebox_override("pressed", InkBox.make(UiStyle.bone, pad, lean, 6))
 	b.add_theme_stylebox_override("disabled", InkBox.make(Color(UiStyle.spirit, 0.3), pad, lean, 6))
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(state, UiStyle.ink)

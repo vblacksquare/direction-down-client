@@ -2,6 +2,7 @@ class_name ModsPage
 extends Page
 ## The mods: the catalogue of GitHub and those installed. Both are judged against the chosen version of the game.
 ## The catalogue is searched on this machine (ModSearch): by words, by tags of three groups and in a chosen order.
+## The page opens with a loader in the place of the list; the mods are put there after it, a few in each frame.
 
 ## The narrowest a card of the catalogue gets; they share the width of the list.
 const CARD_WIDTH := 196.0
@@ -9,13 +10,25 @@ const CARD_WIDTH := 196.0
 const PAGE_SIZE := 48
 ## Typing is followed after a pause this long.
 const TYPING_PAUSE := 0.12
+## The first mods come when the page has slid in, seconds; making them takes at most so much of a frame, microseconds.
+const LEAD := 0.3
+const FRAME_SHARE := 4000
+## A picture that comes sooner, from the cache, shows no loader.
+const PICTURE_PATIENCE := 0.15
 ## The kinds of things a mod may add, in the order they are told.
 const ADDS := ["character", "item", "ability", "enemy", "boss", "map", "planet", "mode", "interface", "look", "sound"]
 
-## The frames of the game already cut into covers, by name.
-var _covers: Dictionary = {}
 var _card_size := Vector2(CARD_WIDTH, CARD_WIDTH)
 var _grid_width := 0.0
+var _refit_due := false
+## Whether the list was ever filled, whether it waits for LEAD, and how long the page has been seen.
+var _loaded := false
+var _waiting := false
+var _age := 0.0
+## What is still to be put into the list, one mod in each, while it is filled in steps.
+var _steps: Array[Callable] = []
+var _loader: Control
+var _strokes: InkLoader
 
 var _head: HBoxContainer
 var _groups: HFlowContainer
@@ -107,6 +120,10 @@ func build() -> void:
 
 	if app.catalogue.mods.is_empty() and Mods.discovered.size() > 1:
 		_tab = "installed"
+
+
+func opened() -> void:
+	_resized()
 	app.refresh_mods()
 
 
@@ -118,15 +135,103 @@ static func _flow() -> HFlowContainer:
 	return flow
 
 
+## The cards share the width of the list. It changes several times while the page is laid out: they are made once.
 func _resized() -> void:
-	if _tab == "catalogue" and absf(_grid_scroll.size.x - _grid_width) > 2.0:
-		_fill_list.call_deferred()
+	if _refit_due or not visible or _tab != "catalogue" or absf(_grid_scroll.size.x - _grid_width) <= 2.0:
+		return
+	_refit_due = true
+	_refit.call_deferred()
+
+
+func _refit() -> void:
+	_refit_due = false
+	if not _waiting:
+		_fill_list(not _steps.is_empty())
 
 
 func refresh() -> void:
 	refill(_head, _fill_head)
 	_fill_status()
-	_fill_list()
+	if not _loaded:
+		_load()
+	else:
+		_fill_list(not _steps.is_empty())
+
+
+## The page without its mods yet: they follow from tick().
+func _load() -> void:
+	_waiting = true
+	_steps.clear()
+	_rows = {}
+	refill(_groups, _fill_groups)
+	refill(_chosen, _fill_chosen)
+	refill(_grid, _add_loader)
+	_panel.visible = false
+	_side.visible = false
+
+
+func _add_loader() -> void:
+	var column := Kit.column(6)
+	column.add_child(Kit.gap(30))
+	var was := _strokes.time if is_instance_valid(_strokes) else 0.0
+	_strokes = InkLoader.new()
+	_strokes.time = was
+	_strokes.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_child(_strokes)
+	var words := Kit.strip(Kit.word("CL_LOADING_MODS"), 17, Color(UiStyle.bone, 0.9), 420.0)
+	words.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_child(words)
+	column.add_child(Kit.gap(20))
+	_grid.add_child(column)
+	_loader = column
+
+
+func tick(delta: float) -> void:
+	_age += delta
+	if _waiting:
+		if _age >= LEAD:
+			_fill_list(true)
+		return
+	var until := Time.get_ticks_usec() + FRAME_SHARE
+	while not _steps.is_empty() and Time.get_ticks_usec() < until:
+		(_steps.pop_front() as Callable).call()
+
+
+## Puts what the steps make into the list: now, or a few in each frame with the loader below them.
+func _fill_with(steps: Array[Callable], gradually: bool) -> void:
+	if not gradually:
+		for step in steps:
+			step.call()
+		return
+	_add_loader()
+	# The one shown on the right comes right after the first of the list.
+	steps.insert(mini(1, steps.size()), func() -> void:
+		_fill_detail()
+		if _side.visible:
+			Kit.appear(_side))
+	steps.append(func() -> void:
+		_grid.remove_child(_loader)
+		_loader.queue_free())
+	_steps = steps
+
+
+## A mod has come into the list by a step.
+func _came(id: String, whole: Control, focus: Control) -> void:
+	Kit.appear(whole)
+	_grid.move_child(_loader, -1)
+	# The page was opened with nothing of the list to stand on.
+	if id == _shown:
+		var held := get_viewport().gui_get_focus_owner()
+		if held == null or held == _head.get_child(2):
+			focus.grab_focus()
+
+
+func tell_checking() -> void:
+	refill(_head, _fill_head)
+	_fill_status()
+	# An empty list says itself whether it is being asked for.
+	if app.catalogue.mods.is_empty() and not _waiting:
+		_fill_list()
 
 
 func first_focus() -> Control:
@@ -174,7 +279,9 @@ func _fill_head() -> void:
 			_tab = id
 			_shown = ""
 			_open = ""
-			refresh()
+			refill(_head, _fill_head)
+			_fill_status()
+			_fill_list()
 			to_top(_grid_scroll), 22)
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_head.add_child(key(chip, "tab_" + id))
@@ -303,17 +410,24 @@ func _fill_status() -> void:
 	Kit.restrip(_status, "  ·  ".join(parts), UiStyle.gold if warn else Color(UiStyle.bone, 0.9))
 
 
-func _fill_list() -> void:
+## `gradually`: the mods come in steps. What the player asks for on the page is there at once.
+func _fill_list(gradually: bool = false) -> void:
+	# After _load() the filters are in their places already.
+	var filters := not _waiting
+	_waiting = false
+	_steps.clear()
+	_loaded = _tab != "catalogue" or not app.catalogue.mods.is_empty() or not app.fetching_mods
 	if _tab == "catalogue":
 		_result = _find(_search.text, _tags, _only_fitting)
 		var found: Array = _result.found
 		var near := found.slice(0, _limit)
 		if near.filter(func(e: Dictionary) -> bool: return e.id == _shown).is_empty():
 			_shown = "" if near.is_empty() else str(near[0].id)
-		refill(_groups, _fill_groups)
-		refill(_choices, _fill_choices if _open != "" else func() -> void: pass)
-		refill(_chosen, _fill_chosen)
-		refill(_grid, _fill_grid.bind(found))
+		if filters:
+			refill(_groups, _fill_groups)
+			refill(_choices, _fill_choices if _open != "" else func() -> void: pass)
+			refill(_chosen, _fill_chosen)
+		refill(_grid, _fill_grid.bind(found, gradually))
 	else:
 		var mine := _mine()
 		if mine.filter(func(m: ModInfo) -> bool: return m.id == _shown).is_empty():
@@ -321,9 +435,10 @@ func _fill_list() -> void:
 		refill(_groups, _fill_groups)
 		refill(_choices, func() -> void: pass)
 		refill(_chosen, _fill_chosen)
-		refill(_grid, _fill_installed.bind(mine))
+		refill(_grid, _fill_installed.bind(mine, gradually))
 	_panel.visible = _tab == "catalogue" and _open != ""
-	_fill_detail()
+	if _steps.is_empty():
+		_fill_detail()
 
 
 func _find(words: String, tags: Array, only_fitting: bool) -> Dictionary:
@@ -359,13 +474,15 @@ func _mine() -> Array:
 
 # --- The catalogue ----------------------------------------------------------------
 
-func _fill_grid(found: Array) -> void:
+func _fill_grid(found: Array, gradually: bool = false) -> void:
 	_rows = {}
 	_frames = {}
 	if found.is_empty():
 		if app.catalogue.mods.is_empty():
-			var words := "CL_CHECKING" if app.fetching_mods else "CL_NO_CATALOGUE"
-			_grid.add_child(Kit.strip(Kit.word(words), 18, Color(UiStyle.bone, 0.9), 420.0))
+			if app.fetching_mods:
+				_add_loader()
+			else:
+				_grid.add_child(Kit.strip(Kit.word("CL_NO_CATALOGUE"), 18, Color(UiStyle.bone, 0.9), 420.0))
 		else:
 			_fill_nothing()
 		return
@@ -380,18 +497,25 @@ func _fill_grid(found: Array) -> void:
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 12)
 	flow.add_theme_constant_override("v_separation", 12)
-	# Its height is known before it is laid out, or the list would be short for a moment and flash its top.
-	var lines := ceilf(minf(found.size(), _limit) / columns)
-	flow.custom_minimum_size.y = lines * _card_size.y + (lines - 1.0) * 12.0
+	if not gradually:
+		# Its height is known before it is laid out, or the list would be short for a moment and flash its top.
+		var lines := ceilf(minf(found.size(), _limit) / columns)
+		flow.custom_minimum_size.y = lines * _card_size.y + (lines - 1.0) * 12.0
 	_grid.add_child(flow)
+	var steps: Array[Callable] = []
 	for entry: Dictionary in found.slice(0, _limit):
-		var card := _card(entry)
-		_rows[entry.id] = card
-		flow.add_child(key(card, "m_" + str(entry.id)))
+		steps.append(func() -> void:
+			var card := _card(entry)
+			_rows[entry.id] = card
+			flow.add_child(key(card, "m_" + str(entry.id)))
+			if gradually:
+				_came(entry.id, card, card))
 	if found.size() > _limit:
-		var more := Kit.button(Kit.word("CL_MORE") % (found.size() - _limit), _show_more, 20)
-		more.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		_grid.add_child(key(more, "more"))
+		steps.append(func() -> void:
+			var more := Kit.button(Kit.word("CL_MORE") % (found.size() - _limit), _show_more, 20)
+			more.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			_grid.add_child(key(more, "more")))
+	_fill_with(steps, gradually)
 
 
 func _show_more() -> void:
@@ -528,10 +652,13 @@ func _picture(entry: Dictionary, name: String) -> Control:
 	if shell.pictures.get(url) != null:
 		frame.texture = shell.pictures[url]
 		return frame
+	if shell.no_picture.has(url):
+		return frame
 	(_frames.get_or_add(url, []) as Array).append(frame)
-	if not shell.pictures.has(url):
-		shell.pictures[url] = null
-		_fetch_picture(entry, url)
+	var loader := InkLoader.new(PICTURE_PATIENCE)
+	frame.add_child(loader)
+	loader.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shell.fetch_picture(entry)
 	return frame
 
 
@@ -543,16 +670,23 @@ func _draw_blank(frame: TextureRect, name: String) -> void:
 	# Which frame, how close and where: bytes of the name's sum, so that names alike do not get covers alike.
 	var sum := name.md5_buffer()
 	var which: String = LiveBackground.FRAMES[sum[0] % LiveBackground.FRAMES.size()]
-	# Held on to: what is drawn does not keep its texture alive.
-	if not _covers.has(which):
-		_covers[which] = load("res://art/%s.jpg" % which)
-	var art: Texture2D = _covers[which]
-	var whole := art.get_size()
-	var width_part := whole.x * (0.45 + 0.3 * sum[1] / 255.0)
-	var part := Vector2(width_part, width_part * frame.size.y / maxf(frame.size.x, 1.0))
-	# Towards the middle and low: the top of most frames is bare sky.
-	var at := (whole - part) * Vector2(0.15 + 0.7 * sum[2] / 255.0, 0.55 + 0.4 * sum[3] / 255.0)
-	frame.draw_texture_rect_region(art, Rect2(Vector2.ZERO, frame.size), Rect2(at, part), Color(0.5, 0.62, 0.74))
+	shell.fetch_cover(which)
+	var art: Texture2D = shell.covers[which]
+	if art:
+		var whole := art.get_size()
+		var width_part := whole.x * (0.45 + 0.3 * sum[1] / 255.0)
+		var part := Vector2(width_part, width_part * frame.size.y / maxf(frame.size.x, 1.0))
+		# Towards the middle and low: the top of most frames is bare sky.
+		var at := (whole - part) * Vector2(0.15 + 0.7 * sum[2] / 255.0, 0.55 + 0.4 * sum[3] / 255.0)
+		frame.draw_texture_rect_region(art, Rect2(Vector2.ZERO, frame.size), Rect2(at, part), Color(0.5, 0.62, 0.74))
+	else:
+		# Only ink until it is read.
+		frame.draw_rect(Rect2(Vector2.ZERO, frame.size), Color(UiStyle.ink, 0.6))
+		if not shell.cover_came.is_connected(frame.queue_redraw):
+			shell.cover_came.connect(frame.queue_redraw)
+	# While its own picture is on its way there is a loader in the place of the letters.
+	if frame.get_child_count() > 0:
+		return
 	var letters := HudStyle.monogram(name)
 	var font := HudStyle.display()
 	var height := int(frame.size.y * 0.46)
@@ -564,20 +698,12 @@ func _draw_blank(frame: TextureRect, name: String) -> void:
 	frame.draw_string(font, baseline, letters, HORIZONTAL_ALIGNMENT_LEFT, -1, height, UiStyle.bone)
 
 
-func _fetch_picture(entry: Dictionary, url: String) -> void:
-	var owner_shell := shell
-	var image: Image = await Worker.run(get_tree(), ModStore.picture.bind(entry))
-	if image == null or not is_instance_valid(owner_shell):
-		return
-	owner_shell.pictures[url] = ImageTexture.create_from_image(image)
-	if owner_shell.page is ModsPage:
-		(owner_shell.page as ModsPage)._show_picture(url)
-
-
-func _show_picture(url: String) -> void:
+func show_picture(url: String) -> void:
 	for frame: Variant in _frames.get(url, []):
 		if is_instance_valid(frame):
 			(frame as TextureRect).texture = shell.pictures[url]
+			Kit.clear(frame)
+			Kit.appear(frame)
 			(frame as TextureRect).queue_redraw()
 	_frames.erase(url)
 
@@ -594,59 +720,69 @@ func _show(id: String) -> void:
 
 # --- The installed ----------------------------------------------------------------
 
-func _fill_installed(mine: Array) -> void:
+func _fill_installed(mine: Array, gradually: bool = false) -> void:
 	_rows = {}
 	if mine.is_empty():
 		_grid.add_child(Kit.wrapped(Kit.word("CL_NO_MODS" if Mods.discovered.size() <= 1 else "CL_NOTHING_FOUND"),
 			18, UiStyle.text_dim))
 		return
 	var problems := app.mod_problems()
+	var steps: Array[Callable] = []
 	for info: ModInfo in mine:
-		var row := Kit.row(8)
-		var on := CheckButton.new()
-		on.button_pressed = info.enabled
-		on.toggled.connect(func(value: bool) -> void: app.set_mod_enabled(info.id, value))
-		row.add_child(key(on, "on_" + info.id))
-		var card := Button.new()
-		Kit.card(card)
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.custom_minimum_size = Vector2(0, TextScale.px(54))
-		card.clip_contents = true
-		card.pressed.connect(_show.bind(info.id))
-		card.focus_entered.connect(_show.bind(info.id))
-		var words := Kit.column(0)
-		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		words.alignment = BoxContainer.ALIGNMENT_CENTER
-		card.add_child(words)
-		words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		words.offset_left = 18
-		words.offset_right = -10
-		var head := Kit.caption("%s  %s" % [info.name, info.version], 22,
-			UiStyle.bone if info.enabled else UiStyle.text_dim)
-		head.clip_text = true
-		words.add_child(head)
-		var trouble: Array = problems.get(info.id, [])
-		var under := Kit.text(_trouble(trouble) if not trouble.is_empty()
-			else info.author, 14, UiStyle.blood.lightened(0.3) if not trouble.is_empty() else UiStyle.text_dim)
-		under.clip_text = true
-		under.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		words.add_child(under)
-		var edge := InkPanel.make()
-		edge.color = UiStyle.spirit
-		edge.rough = 1.2
-		edge.visible = info.id == _shown
-		card.add_child(edge)
-		edge.position = Vector2(4, 8)
-		edge.size = Vector2(5, TextScale.px(54) - 16)
-		card.set_meta("edge", edge)
-		_rows[info.id] = card
-		row.add_child(key(card, "i_" + info.id))
-		for step: int in [-1, 1]:
-			var arrow := _arrow(step)
-			arrow.disabled = not _can_move(info.id, step)
-			arrow.pressed.connect(app.move_mod.bind(info.id, step))
-			row.add_child(key(arrow, "move%d_%s" % [step, info.id]))
-		_grid.add_child(row)
+		steps.append(func() -> void:
+			var row := _installed_row(info, problems)
+			_grid.add_child(row)
+			if gradually:
+				_came(info.id, row, _rows[info.id]))
+	_fill_with(steps, gradually)
+
+
+func _installed_row(info: ModInfo, problems: Dictionary) -> Control:
+	var row := Kit.row(8)
+	var on := CheckButton.new()
+	on.button_pressed = info.enabled
+	on.toggled.connect(func(value: bool) -> void: app.set_mod_enabled(info.id, value))
+	row.add_child(key(on, "on_" + info.id))
+	var card := Button.new()
+	Kit.card(card)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.custom_minimum_size = Vector2(0, TextScale.px(54))
+	card.clip_contents = true
+	card.pressed.connect(_show.bind(info.id))
+	card.focus_entered.connect(_show.bind(info.id))
+	var words := Kit.column(0)
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	card.add_child(words)
+	words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	words.offset_left = 18
+	words.offset_right = -10
+	var head := Kit.caption("%s  %s" % [info.name, info.version], 22,
+		UiStyle.bone if info.enabled else UiStyle.text_dim)
+	head.clip_text = true
+	words.add_child(head)
+	var trouble: Array = problems.get(info.id, [])
+	var under := Kit.text(_trouble(trouble) if not trouble.is_empty()
+		else info.author, 14, UiStyle.blood.lightened(0.3) if not trouble.is_empty() else UiStyle.text_dim)
+	under.clip_text = true
+	under.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	words.add_child(under)
+	var edge := InkPanel.make()
+	edge.color = UiStyle.spirit
+	edge.rough = 1.2
+	edge.visible = info.id == _shown
+	card.add_child(edge)
+	edge.position = Vector2(4, 8)
+	edge.size = Vector2(5, TextScale.px(54) - 16)
+	card.set_meta("edge", edge)
+	_rows[info.id] = card
+	row.add_child(key(card, "i_" + info.id))
+	for step: int in [-1, 1]:
+		var arrow := _arrow(step)
+		arrow.disabled = not _can_move(info.id, step)
+		arrow.pressed.connect(app.move_mod.bind(info.id, step))
+		row.add_child(key(arrow, "move%d_%s" % [step, info.id]))
+	return row
 
 
 ## Why a mod would not run, with the names of the mods it speaks of.

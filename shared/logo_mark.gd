@@ -2,7 +2,8 @@ class_name LogoMark
 extends Control
 ## The mark of the game: the Pillar's maw, whose lower jaw is an arrow down, with his two uneven eyes. Drawn from the
 ## same corners as icon.svg, so it is sharp at any size and its parts move: `jaw` and the eyes. The client has a copy.
-## Lengths are thousandths of the mark's side.
+## The lips end in one point on each side, the corner of the mouth, which stays put: the jaw opens between the corners,
+## the more the nearer to its chin. Lengths are thousandths of the mark's side.
 
 const INK := Color("#0a0d13")
 const LIGHT := Color("#8ba3c7")
@@ -14,17 +15,20 @@ const EYE := Color("#ffe27a")
 ## `jaw` with the teeth clenched.
 const CLENCHED := -105.0
 
-const LIP: PackedVector2Array = [Vector2(60, 360), Vector2(330, 270), Vector2(500, 330), Vector2(500, 405), Vector2(340, 350),
-	Vector2(110, 440)]
-const JAW: PackedVector2Array = [Vector2(60, 470), Vector2(130, 505), Vector2(500, 835), Vector2(500, 965), Vector2(85, 590)]
-## The dark of the mouth: its upper edge stays with the lip, its lower one goes with the jaw.
-const MOUTH_TOP: PackedVector2Array = [Vector2(110, 430), Vector2(340, 345), Vector2(500, 400), Vector2(660, 345), Vector2(890, 430)]
-const MOUTH_BOTTOM: PackedVector2Array = [Vector2(870, 510), Vector2(500, 840), Vector2(130, 510)]
+## Where the two lips of the left side end, and meet.
+const CORNER := Vector2(55, 412)
+const LIP: PackedVector2Array = [CORNER, Vector2(330, 270), Vector2(500, 330), Vector2(500, 405), Vector2(340, 350),
+	Vector2(150, 428)]
+## The lower jaw at rest: the corner, its bend, the two points of the chin and its heel.
+const JAW: PackedVector2Array = [CORNER, Vector2(170, 530), Vector2(500, 835), Vector2(500, 965), Vector2(85, 590)]
+## How much of `jaw` its bend takes; the chin takes all of it, the corner none.
+const BEND := 0.75
+## The dark of the mouth under the upper lip, from the left corner to the right one.
+const MOUTH_TOP: PackedVector2Array = [CORNER, Vector2(150, 424), Vector2(340, 346), Vector2(500, 401), Vector2(660, 346),
+	Vector2(850, 424), Vector2(945, 412)]
 ## Teeth of the left half (the right one mirrors them): the middle of the root, its width, the length.
 const UPPER: Array[Vector4] = [Vector4(190, 372, 110, 130), Vector4(345, 340, 130, 230), Vector4(500, 365, 150, 330)]
 const LOWER: Array[Vector4] = [Vector4(268, 642, 95, 170), Vector4(422, 779, 95, 205)]
-## How far the root of a lower tooth leans with the jaw.
-const LEAN := 0.89
 ## The eyes: the middle, how large, and the lid, a line from its left to its right: what is above it is cut off.
 const EYES := [[Vector2(352, 168), 100.0, Vector2(240, 70), Vector2(480, 190)],
 	[Vector2(632, 206), 54.0, Vector2(570, 212), Vector2(700, 150)]]
@@ -43,6 +47,11 @@ var small_eye := 1.0:
 	set(value):
 		small_eye = value
 		queue_redraw()
+## Where the pupils look, from the middle of the big eye; the small one follows in its own measure.
+var look := Vector2.ZERO:
+	set(value):
+		look = value
+		queue_redraw()
 
 
 func _init() -> void:
@@ -52,25 +61,55 @@ func _init() -> void:
 func _draw() -> void:
 	var side := minf(size.x, size.y)
 	draw_set_transform((size - Vector2.ONE * side) * 0.5, 0.0, Vector2.ONE * side / 1000.0)
-	var down := Vector2(0, jaw)
-	var mouth := MOUTH_TOP.duplicate()
-	for corner in MOUTH_BOTTOM:
-		# Never above the lip, where a shut jaw's ends are.
-		mouth.append(Vector2(corner.x, maxf(corner.y + jaw, MOUTH_TOP[0].y + 2.0)))
-	_fill(mouth, INK)
+	_fill(mouth_shape(jaw), INK)
+	var lean := _lean(jaw)
 	for tooth in LOWER:
-		_tooth(Vector2(tooth.x, tooth.y) + down, tooth.z, -tooth.w, LEAN)
-		_tooth(Vector2(1000.0 - tooth.x, tooth.y) + down, tooth.z, -tooth.w, -LEAN)
+		var root := Vector2(tooth.x, tooth.y + jaw * _share(tooth.x))
+		_tooth(root, tooth.z, -tooth.w, lean)
+		_tooth(Vector2(1000.0 - root.x, root.y), tooth.z, -tooth.w, -lean)
 	for tooth in UPPER:
 		_tooth(Vector2(tooth.x, tooth.y), tooth.z, tooth.w, 0.0)
 		if tooth.x < 500.0:
 			_tooth(Vector2(1000.0 - tooth.x, tooth.y), tooth.z, tooth.w, 0.0)
-	_fill(_moved(JAW, down), STONE)
-	_fill(_moved(_mirrored(JAW), down), SHADE)
+	var lower := jaw_shape(jaw)
+	_fill(lower, STONE)
+	_fill(_mirrored(lower), SHADE)
 	_fill(LIP, LIGHT)
 	_fill(_mirrored(LIP), STONE)
 	_eye(EYES[0], big_eye)
 	_eye(EYES[1], small_eye)
+
+
+## The left half of the lower jaw at this opening.
+static func jaw_shape(open: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for point in JAW:
+		out.append(point + Vector2(0, open * _share(point.x)))
+	return out
+
+
+## The dark between the lips at this opening.
+static func mouth_shape(open: float) -> PackedVector2Array:
+	var out := MOUTH_TOP.duplicate()
+	var lower := jaw_shape(open)
+	# A little under the jaw, so that nothing shows between them.
+	var bend := lower[1] + Vector2(0, 4)
+	out.append_array([Vector2(1000.0 - bend.x, bend.y), lower[2] + Vector2(0, 4), bend])
+	return out
+
+
+## How much of the jaw's movement the jaw makes at `x`.
+static func _share(x: float) -> float:
+	var at := minf(x, 1000.0 - x)
+	if at < JAW[1].x:
+		return BEND * clampf((at - CORNER.x) / (JAW[1].x - CORNER.x), 0.0, 1.0)
+	return lerpf(BEND, 1.0, (at - JAW[1].x) / (JAW[2].x - JAW[1].x))
+
+
+## How far the root of a lower tooth falls for its width: as the jaw does, between its bend and its chin.
+static func _lean(open: float) -> float:
+	var lower := jaw_shape(open)
+	return (lower[2].y - lower[1].y) / (lower[2].x - lower[1].x)
 
 
 ## `length` below zero points up; `lean` is how much the root falls for its width.
@@ -94,7 +133,8 @@ func _eye(eye: Array, open: float) -> void:
 	# It opens from its lower rim up.
 	var rim := middle.y + radius * 0.5
 	_fill(_squeezed(_under(ball, eye[2], eye[3]), rim, open), EYE)
-	_fill(_squeezed(_under(pupil, eye[2], eye[3]), rim, open), INK)
+	var shift := look * radius / EYES[0][1]
+	_fill(_squeezed(_under(_moved(pupil, shift), eye[2], eye[3]), rim, open), INK)
 
 
 func _fill(corners: PackedVector2Array, color: Color) -> void:

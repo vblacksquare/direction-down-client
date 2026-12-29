@@ -16,7 +16,6 @@ var _shown := ""
 var _rows: Dictionary = {}
 var _progress: Label
 var _bar: InkBar
-var _sizes: Dictionary = {}
 
 
 func build() -> void:
@@ -48,8 +47,13 @@ func build() -> void:
 	slab.size_flags_stretch_ratio = 0.58
 	body.add_child(slab)
 	_shown = app.selected()
-	# Sizes are read from the folders once, not at every step of a download.
-	app.changed.connect(_forget_sizes)
+
+
+## The chosen version is the one looked at first, each time.
+func opened() -> void:
+	_fill_status()
+	if _rows.has(app.selected()):
+		_show(app.selected())
 
 
 func refresh() -> void:
@@ -137,15 +141,14 @@ static func ago(when: int) -> String:
 	return Kit.word("CL_DAYS_AGO") % (seconds / 86400)
 
 
-func _forget_sizes() -> void:
-	if app.job == null:
-		_sizes.clear()
-
-
+## What an installed version takes, by its record: its folder need not be walked.
 func _size_of(version: String) -> int:
-	if not _sizes.has(version):
-		_sizes[version] = Library.size_of(version)
-	return _sizes[version]
+	var total := 0
+	for record: Dictionary in app.records:
+		if record.version == version:
+			for file: Variant in record.files:
+				total += int(file.size)
+	return total
 
 
 func _fill_list(all: Array) -> void:
@@ -325,9 +328,7 @@ func _fill_actions() -> void:
 func _ask_delete(version: String) -> void:
 	Dialog.ask(shell, Kit.word("CL_DELETE_TITLE") % version,
 		Kit.word("CL_DELETE_ASK") % Kit.bytes(_size_of(version)), Kit.word("CL_DELETE"),
-		func() -> void:
-			_sizes.clear()
-			app.remove_version(version))
+		app.remove_version.bind(version))
 
 
 func _fill_notes() -> void:
