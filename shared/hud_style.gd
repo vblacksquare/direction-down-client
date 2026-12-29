@@ -95,6 +95,11 @@ static func shadow(c: Control) -> void:
 	c.add_theme_constant_override("shadow_outline_size", 4)
 
 
+## What tells the variations of one ability apart (_varied_icon): muted, for our light is.
+const STAR_WASHES: Array[Color] = [Color("#7f6bd6"), Color("#c9596b"), Color("#4fa79a"), Color("#c99a4e"), Color("#5b86d0")]
+const STAR_SIGN := """<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path d="M16 1 L19.4 12.6 L31 16 L19.4 19.4 L16 31 L12.6 19.4 L1 16 L12.6 12.6 Z" fill="%s" stroke="#14101f" stroke-width="2"/></svg>"""
+
+
 ## A label in the display face. Set the text with .to_upper().
 static func caption(size: int, color: Color = UiStyle.bone) -> Label:
 	var l := label(size, 700, color)
@@ -127,7 +132,45 @@ static func icon(mod_id: String, id: String) -> Texture2D:
 				img.generate_mipmaps()
 				tex = ImageTexture.create_from_image(img)
 				_pictures[tex] = true
+	if tex == null:
+		tex = _varied_icon(id)
 	_icons[key] = tex
+	return tex
+
+
+## The icon of a variation of an inborn ability (ItemDef.variant_of) that has none of its own: that of the ability, faded
+## and washed in the colour of this one of its variations, with the star in the corner.
+static func _varied_icon(id: String) -> Texture2D:
+	var def: ItemDef = Content.items.get(id)
+	if def == null or def.variant_of == "":
+		return null
+	var root: ItemDef = Content.items.get(def.variant_of)
+	var plain := icon(root.mod_id, root.id) if root else null
+	if plain == null:
+		return null
+	var img := plain.get_image().duplicate() as Image
+	img.clear_mipmaps()
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	var all := Rect2i(Vector2i.ZERO, img.get_size())
+	var picture := is_picture(plain)
+	if picture:
+		var wash := Image.create_empty(all.size.x, all.size.y, false, Image.FORMAT_RGBA8)
+		wash.fill(Color(STAR_WASHES[Content.variations(root.id).find(id) % STAR_WASHES.size()], 0.34))
+		var under := img.duplicate() as Image
+		img.adjust_bcs(1.05, 1.1, 0.3)
+		img.blend_rect_mask(wash, under, all, Vector2i.ZERO)
+	var star := Image.new()
+	var side := all.size.x * 0.42
+	if star.load_svg_from_string(STAR_SIGN % ("#f4ecff" if picture else "#ffffff"), side / 32.0) == OK:
+		star.convert(Image.FORMAT_RGBA8)
+		img.blend_rect(star, Rect2i(Vector2i.ZERO, star.get_size()), Vector2i(all.size.x - star.get_width(), 0))
+	if picture:
+		img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	if picture:
+		_pictures[tex] = true
 	return tex
 
 
