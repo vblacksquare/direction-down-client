@@ -11,18 +11,18 @@ func run() -> void:
 	root.add_child(app)
 	await app.refresh()
 	eq(app.index.client, {}, "no newer client yet")
-	publish("1.1.0", 2, {"client": true})
+	publish("9.1.0", 2, {"client": true})
 	await app.refresh()
-	eq(str(app.index.client.get("version", "")), "1.1.0", "offered in the index")
+	eq(str(app.index.client.get("version", "")), "9.1.0", "offered in the index")
 	eq(app.versions().size(), 1, "it is no version of the game")
 	check(SelfUpdate.offered(app.index.client), "newer than this one")
 	eq(SelfUpdate.pending(), {}, "not installed")
 
 	await app.install_client_update()
 	await until(func() -> bool: return not app.busy(), 60.0, "download")
-	eq(app.client_ready, "1.1.0", "ready")
+	eq(app.client_ready, "9.1.0", "ready")
 	check(not SelfUpdate.offered(app.index.client), "not offered again")
-	eq(str(SelfUpdate.pending().get("version", "")), "1.1.0", "to be started")
+	eq(str(SelfUpdate.pending().get("version", "")), "9.1.0", "to be started")
 	eq(app.records.size(), 0, "not among the games")
 
 	check(SelfUpdate.redirect(), "started")
@@ -35,10 +35,10 @@ func run() -> void:
 	check(SelfUpdate.redirect(), "once more")
 	eq(SelfUpdate.pending(), {}, "given up")
 	# One that does come up is started again and again.
-	SelfUpdate.use("1.1.0")
+	SelfUpdate.use("9.1.0")
 	check(SelfUpdate.redirect(), "started")
-	root.get_node("Net").args["client-version"] = "1.1.0"
+	root.get_node("Net").args["client-version"] = "9.1.0"
 	SelfUpdate.mark_healthy()
 	root.get_node("Net").args.erase("client-version")
-	eq(str(SelfUpdate.pending().get("version", "")), "1.1.0", "healthy: keeps being started")
+	eq(str(SelfUpdate.pending().get("version", "")), "9.1.0", "healthy: keeps being started")
 	await pause_for(0.3)

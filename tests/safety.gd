@@ -106,16 +106,16 @@ func _saves() -> void:
 
 func _self_update() -> void:
 	var dir := ClientConfig.client_dir()
-	for version: String in ["1.1.0", "1.2.0"]:
+	for version: String in ["9.1.0", "9.2.0"]:
 		write_text(dir.path_join(version + "/run"), "x")
 		write_text(dir.path_join(version + "/install.json"), JSON.stringify({"version": version, "run": "run",
 			"files": [{"path": "run", "size": 1}]}))
-	write_text(dir.path_join("current.json"), '{"version": "1.2.0", "tries": 0, "previous": "1.1.0"}')
-	eq(str(SelfUpdate.pending().get("version", "")), "1.2.0", "the new one")
-	write_text(dir.path_join("current.json"), '{"version": "1.2.0", "tries": 2, "previous": "1.1.0"}')
-	eq(str(SelfUpdate.pending().get("version", "")), "1.1.0", "it never came up: the last that worked")
-	write_text(dir.path_join("current.json"), '{"version": "1.1.0", "tries": 0, "failed": "1.2.0"}')
-	check(not SelfUpdate.offered({"version": "1.2.0"}), "the failed one is not offered again")
+	write_text(dir.path_join("current.json"), '{"version": "9.2.0", "tries": 0, "previous": "9.1.0"}')
+	eq(str(SelfUpdate.pending().get("version", "")), "9.2.0", "the new one")
+	write_text(dir.path_join("current.json"), '{"version": "9.2.0", "tries": 2, "previous": "9.1.0"}')
+	eq(str(SelfUpdate.pending().get("version", "")), "9.1.0", "it never came up: the last that worked")
+	write_text(dir.path_join("current.json"), '{"version": "9.1.0", "tries": 0, "failed": "9.2.0"}')
+	check(not SelfUpdate.offered({"version": "9.2.0"}), "the failed one is not offered again")
 	check(SelfUpdate.offered({"version": "1.3.0"}), "a later one is")
 	Files.remove(dir)
 

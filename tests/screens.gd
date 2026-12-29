@@ -156,7 +156,7 @@ func run() -> void:
 	_close_dialogs()
 
 	# A newer client, and no more of the hourly allowance.
-	publish("1.1.0", 9, {"client": true})
+	publish("9.1.0", 9, {"client": true})
 	app.refresh()
 	await until(func() -> bool: return not app.refreshing and not app.fetching_mods, 20.0, "lists again")
 	await settle(0.5)
