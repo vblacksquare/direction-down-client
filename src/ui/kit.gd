@@ -65,7 +65,7 @@ static func card(b: Button) -> void:
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 
-## A toggle among others: filled with the ghostly blue while it is the chosen one.
+## A toggle among others: filled with the accent while it is the chosen one.
 static func chip(value: String, on: bool, action: Callable, size: int = 18) -> Button:
 	var b := button(value, action, size)
 	b.toggle_mode = true
@@ -178,10 +178,10 @@ static func clear(box: Node) -> void:
 		child.queue_free()
 
 
-## Fades and slides a page or a part of it in.
-static func appear(c: Control, from: Vector2 = Vector2(28, 0), delay: float = 0.0) -> void:
+## Fades and slides a page or a part of it in; null if nothing is to move.
+static func appear(c: Control, from: Vector2 = Vector2(28, 0), delay: float = 0.0) -> Tween:
 	if calm or not c.is_inside_tree():
-		return
+		return null
 	c.modulate.a = 0.0
 	var home := c.position
 	var tween := c.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -189,6 +189,7 @@ static func appear(c: Control, from: Vector2 = Vector2(28, 0), delay: float = 0.
 	if not c.get_parent() is Container:
 		c.position = home + from
 		tween.tween_property(c, "position", home, 0.3).set_delay(delay)
+	return tween
 
 
 # --- Words --------------------------------------------------------------------

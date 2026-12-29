@@ -1,6 +1,6 @@
 class_name Page
 extends Control
-## One of the client's pages. Built once; refresh() fills its boxes anew when something changes, keeping the focus
+## One of the client's pages. Built once and hidden while another is shown; refresh() fills its boxes anew when something changes, keeping the focus
 ## and the scrolled lists where they were.
 
 ## Frames until new controls have their places: the box sorts its own, then the scroll sorts the box.
@@ -27,6 +27,16 @@ func build() -> void:
 
 
 func refresh() -> void:
+	pass
+
+
+## Each time the player comes to the page, after it is filled.
+func opened() -> void:
+	pass
+
+
+## The catalogue of mods is being asked for, or nothing new was found in it.
+func tell_checking() -> void:
 	pass
 
 

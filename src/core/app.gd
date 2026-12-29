@@ -6,6 +6,8 @@ extends Node
 
 ## Something the screens show has changed.
 signal changed
+## The catalogue of mods is being asked for, or was found as it was: nothing but that is new.
+signal checking
 ## Something to tell the player: a translation key, its values, and "info", "good" or "bad".
 signal notice(key: String, args: Array, kind: String)
 ## The game started (true) or ended (false).
@@ -395,9 +397,15 @@ func refresh_mods() -> void:
 	if fetching_mods:
 		return
 	fetching_mods = true
-	changed.emit()
+	checking.emit()
 	var found: Dictionary = await Worker.run(get_tree(), ModStore.fetch)
 	fetching_mods = false
+	if found.mods == catalogue.mods:
+		# The same list is not shown anew, nor indexed anew for the search.
+		catalogue.error = found.error
+		catalogue.source = found.source
+		checking.emit()
+		return
 	catalogue = found
 	changed.emit()
 

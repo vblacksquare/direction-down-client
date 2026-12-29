@@ -144,6 +144,7 @@
 	"CL_WILL_INSTALL": "comes with this mod",
 	"CL_IS_ON": "switched on now",
 	"CL_NOTHING_FOUND": "Nothing found",
+	"CL_LOADING_MODS": "Loading the mods…",
 	"CL_NO_CATALOGUE": "The catalogue has not been loaded yet.",
 	"CL_NO_MODS": "No mods of your own yet. Have a look at the catalogue.",
 	"CL_REMOVE_MOD_ASK": "Delete the mod \"%s\"?",

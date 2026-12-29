@@ -6,7 +6,9 @@ class_name Ink
 const INK := Color("#08090c")
 ## Text, icons, health: whatever is of flesh.
 const BONE := Color("#ebe5d6")
-## The hero's ghostly matter only: mana, barrier, an ability that is ready, the focus.
+## The interface's own colour, the yellow of the name in the logo: what is chosen, ready or in focus.
+const ACCENT := Color("#ffe27a")
+## The hero's ghostly matter only: mana, barrier, the cold light in the scenes.
 const SPIRIT := Color("#b9f4ee")
 ## Danger only: low health, enemies, a lost signal.
 const BLOOD := Color("#e0442f")

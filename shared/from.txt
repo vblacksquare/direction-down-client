@@ -1,3 +1,3 @@
 Copied from the game by tools/sync.sh. Do not edit: change the originals.
-commit 3e0a919c9a6db59416f977b406850412a06cb13b
-date 2026-12-29
+commit 7311ec7b8a6d8f9afc488bb7424d5d4701a9f455
+date 2026-12-30

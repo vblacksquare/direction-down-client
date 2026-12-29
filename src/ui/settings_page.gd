@@ -5,6 +5,10 @@ extends Page
 var _left: VBoxContainer
 var _right: VBoxContainer
 var _scroll: ScrollContainer
+## What the folders take, bytes; empty until they are first measured.
+var _disk: Dictionary = {}
+var _measuring := false
+var _measure_again := false
 
 
 func build() -> void:
@@ -24,9 +28,37 @@ func build() -> void:
 		both.add_child(slab)
 
 
+func opened() -> void:
+	_measure()
+
+
 func refresh() -> void:
 	refill(_left, _fill_look)
 	refill(_right, _fill_disk)
+	_measure()
+
+
+## Measures the folders in a thread: on a slow disk it takes long, and the page is not to wait for it.
+func _measure() -> void:
+	if _measuring:
+		_measure_again = true
+		return
+	_measuring = true
+	var found: Dictionary = await Worker.run(get_tree(), _sizes_on_disk)
+	_measuring = false
+	if found != _disk:
+		_disk = found
+		refill(_right, _fill_disk)
+	if _measure_again:
+		_measure_again = false
+		_measure()
+
+
+static func _sizes_on_disk() -> Dictionary:
+	return {"versions": Files.size_of(ClientConfig.versions_dir()),
+		"downloads": Files.size_of(ClientConfig.downloads_dir()), "mods": Files.size_of(ClientConfig.mods_dir()),
+		"other": Files.size_of(ClientConfig.cache_dir()) + Files.size_of(ClientConfig.logs_dir())
+			+ Files.size_of(ClientConfig.backups_dir()) + Files.size_of(ClientConfig.client_dir())}
 
 
 func first_focus() -> Control:
@@ -110,11 +142,10 @@ func _toggle(words: String, on: bool, action: Callable) -> CheckButton:
 
 func _fill_disk() -> void:
 	_right.add_child(Kit.caption(Kit.word("CL_DISK"), 22))
-	var versions := Files.size_of(ClientConfig.versions_dir())
-	var downloads := Files.size_of(ClientConfig.downloads_dir())
-	var mods := Files.size_of(ClientConfig.mods_dir())
-	var other := Files.size_of(ClientConfig.cache_dir()) + Files.size_of(ClientConfig.logs_dir()) \
-		+ Files.size_of(ClientConfig.backups_dir()) + Files.size_of(ClientConfig.client_dir())
+	var versions := int(_disk.get("versions", 0))
+	var downloads := int(_disk.get("downloads", 0))
+	var mods := int(_disk.get("mods", 0))
+	var other := int(_disk.get("other", 0))
 	for line: Array in [["CL_DISK_VERSIONS", versions], ["CL_DISK_DOWNLOADS", downloads],
 			["CL_DISK_MODS", mods], ["CL_DISK_OTHER", other], ["CL_DISK_TOTAL", versions + downloads + mods + other]]:
 		var row := Kit.row(10)
