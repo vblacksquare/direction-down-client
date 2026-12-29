@@ -149,7 +149,7 @@ updating from each to the next downloads, and serves them (`tools/release_local.
 
 ## What is shared with the game
 
-The look of the menus, the rules by which mods fit a version of the game, the fonts, a few sounds and the texts about
+The look of the menus, the logo, the rules by which mods fit a version of the game, the fonts, a few sounds and the texts about
 mods are the game's. Their copies are committed here (`shared/`, `assets/`, `mods/core/mod.json`, `icon.svg`), so that
 the client is whole without the game; `shared/from.txt` says which commit of the game they are from.
 

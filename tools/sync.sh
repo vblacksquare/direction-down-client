@@ -17,7 +17,8 @@ fi
 ref=${1:-main}
 need_game
 
-look=(ink ink_box ink_panel ink_rule ui_style ui_theme hud_style mod_downloader)
+look=(ink ink_box ink_panel ink_rule ui_style ui_theme hud_style mod_downloader
+	logo_mark logo_title logo_intro)
 rules=(mod_info mod_requirements pck_reader mod_set mod_library modpack mod_start mod_tags mod_contents)
 # Read by those scripts from beside themselves.
 data=(mod_tags.json)
@@ -29,9 +30,9 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/ddsync.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 from="$work/game"
 to="$work/client"
-mkdir -p "$from" "$to/shared/sounds" "$to/shared/lang" "$to/assets/fonts" "$to/mods/core"
+mkdir -p "$from" "$to/shared/sounds" "$to/shared/lang" "$to/assets/fonts" "$to/assets/logo" "$to/mods/core"
 
-wanted=(assets/fonts mods/core/lang mods/core/mod.json icon.svg)
+wanted=(assets/fonts assets/logo mods/core/lang mods/core/mod.json icon.svg)
 for name in "${look[@]}"; do wanted+=("src/client/$name.gd" "src/client/$name.gd.uid"); done
 for name in "${rules[@]}"; do wanted+=("src/shared/mods/$name.gd" "src/shared/mods/$name.gd.uid"); done
 for name in "${data[@]}"; do wanted+=("src/shared/mods/$name"); done
@@ -43,6 +44,7 @@ cp "$from"/src/client/*.gd* "$from"/src/shared/mods/*.gd* "$to/shared/"
 for name in "${data[@]}"; do cp "$from/src/shared/mods/$name" "$to/shared/"; done
 cp "$from"/mods/core/sounds/ui/*.wav "$to/shared/sounds/"
 cp "$from"/assets/fonts/*.ttf "$from"/assets/fonts/OFL*.txt "$to/assets/fonts/"
+cp "$from"/assets/logo/*.png "$to/assets/logo/"
 # The base game, as far as the client needs it: mods name it in "requires".
 cp "$from/mods/core/mod.json" "$to/mods/core/"
 cp "$from/icon.svg" "$to/icon.svg"

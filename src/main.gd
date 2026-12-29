@@ -24,6 +24,11 @@ func _ready() -> void:
 	shell = Shell.new()
 	shell.app = app
 	add_child(shell)
+	if LogoIntro.wanted():
+		var logo := LogoIntro.new()
+		logo.still = Kit.calm
+		# Last, so that it is the first to hear a key.
+		add_child(logo)
 	app.refresh()
 	# Come this far, this client may be started again.
 	await get_tree().process_frame

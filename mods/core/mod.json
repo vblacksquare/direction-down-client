@@ -7,5 +7,6 @@
 	"side": "both",
 	"entry": "main.gd",
 	"languages": ["ru", "en"],
+	"conflicts": {"warband": "*"},
 	"description": {"ru": "Базовая игра: всё, что есть без модов.", "en": "The base game: everything there is without mods."}
 }
