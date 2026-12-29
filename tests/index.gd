@@ -6,30 +6,30 @@ extends "res://tests/lib/case.gd"
 
 func run() -> void:
 	# The first client is released before the first game.
-	publish("1.1.0", 1, {"client": true})
+	publish("9.1.0", 1, {"client": true})
 	var index := repo_dir().path_join("index")
 	check(not FileAccess.file_exists(index.path_join("versions.json")), "a client's release writes no list of versions")
 	var list := ReleaseIndex.fetch()
 	eq([list.source, list.error, list.versions], ["index", "", []], "a client and no game yet")
-	eq(str(list.client.get("version", "")), "1.1.0", "the client is there")
+	eq(str(list.client.get("version", "")), "9.1.0", "the client is there")
 	eq(requests("/repos/").size(), 0, "the API is not asked")
 
 	var own := FileAccess.get_file_as_bytes(index.path_join("client.json"))
 	publish("0.1.0", 2)
 	eq(FileAccess.get_file_as_bytes(index.path_join("client.json")), own, "a game's release leaves the client's list")
 	var game := FileAccess.get_file_as_bytes(index.path_join("versions.json"))
-	publish("1.2.0", 3, {"client": true})
+	publish("9.2.0", 3, {"client": true})
 	eq(FileAccess.get_file_as_bytes(index.path_join("versions.json")), game, "a client's release leaves the game's")
 	list = ReleaseIndex.fetch()
 	eq(list.versions.size(), 1, "the game")
-	eq(str(list.client.get("version", "")), "1.2.0", "and the newest client")
-	check(str(list.client.manifest).begins_with(ClientConfig.releases_url() + "client-v1.2.0/"), "at its address")
-	eq(str(ReleaseIndex.cached().client.get("version", "")), "1.2.0", "both are kept")
+	eq(str(list.client.get("version", "")), "9.2.0", "and the newest client")
+	check(str(list.client.manifest).begins_with(ClientConfig.releases_url() + "client-v9.2.0/"), "at its address")
+	eq(str(ReleaseIndex.cached().client.get("version", "")), "9.2.0", "both are kept")
 
 	# While GitHub replaces a list it answers 404 for it: the versions known before stay.
 	set_faults({"status": {"versions.json": 404}})
 	list = ReleaseIndex.fetch()
-	eq([list.error, list.versions.size(), str(list.client.get("version", ""))], ["", 1, "1.2.0"], "a list on its way")
+	eq([list.error, list.versions.size(), str(list.client.get("version", ""))], ["", 1, "9.2.0"], "a list on its way")
 	eq(ReleaseIndex.cached().versions.size(), 1, "and kept as well")
 	set_faults({})
 

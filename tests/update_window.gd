@@ -19,7 +19,7 @@ func run() -> void:
 	await _refresh()
 	eq(_window(), null, "nothing newer, no window")
 
-	publish("1.1.0", 2, {"client": true, "notes": "- A **new** thing"})
+	publish("9.1.0", 2, {"client": true, "notes": "- A **new** thing"})
 	var question := Dialog.ask(shell, "?", "?", "yes", func() -> void: pass)
 	await _refresh()
 	eq(_window(), null, "not over another question")
@@ -27,7 +27,7 @@ func run() -> void:
 	await pause_for(0.2)
 	if not check(_window() != null, "offered once the question is answered"):
 		return
-	eq([_window().step, _window().version], ["offer", "1.1.0"], "what is offered")
+	eq([_window().step, _window().version], ["offer", "9.1.0"], "what is offered")
 	_window().close()
 	await _refresh()
 	eq(_window(), null, "put off: not asked again by itself")
@@ -41,14 +41,14 @@ func run() -> void:
 	set_faults({})
 	_window().start()
 	await until(func() -> bool: return gone > 0, 60.0, "downloaded and restarted")
-	eq(app.client_ready, "1.1.0", "it is the new one")
+	eq(app.client_ready, "9.1.0", "it is the new one")
 	var launched := work.path_join("launched.txt")
 	await until(func() -> bool: return FileAccess.get_file_as_string(launched).contains("--from-client="), 10.0,
 		"the new one ran")
 	ClientLock.take()
 
 	# Put away while it downloads: the restart is asked for, not done.
-	publish("1.2.0", 3, {"client": true})
+	publish("9.2.0", 3, {"client": true})
 	_window().close()
 	app.client_ready = ""
 	await _refresh()
@@ -56,7 +56,7 @@ func run() -> void:
 	set_faults({"rate": 2_000_000})
 	_window().start()
 	_window().close()
-	await until(func() -> bool: return app.client_ready == "1.2.0", 60.0, "downloaded out of sight")
+	await until(func() -> bool: return app.client_ready == "9.2.0", 60.0, "downloaded out of sight")
 	set_faults({})
 	await until(func() -> bool: return _window() != null, 5.0, "the restart is asked for")
 	eq([_window().step, gone], ["ready", 1], "and not done")
@@ -72,7 +72,7 @@ func _first_start() -> void:
 	Prefs.set_value("last_client", "")
 	check(not SelfUpdate.just_updated(), "a first client is no update")
 	check(not SelfUpdate.just_updated(), "nor the same one again")
-	root.get_node("Net").args["client-version"] = "1.1.0"
+	root.get_node("Net").args["client-version"] = "9.1.0"
 	check(SelfUpdate.just_updated(), "a newer one is")
 	check(not SelfUpdate.just_updated(), "said once")
 	root.get_node("Net").args.erase("client-version")
