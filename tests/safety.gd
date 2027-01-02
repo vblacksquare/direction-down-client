@@ -116,7 +116,7 @@ func _self_update() -> void:
 	eq(str(SelfUpdate.pending().get("version", "")), "9.1.0", "it never came up: the last that worked")
 	write_text(dir.path_join("current.json"), '{"version": "9.1.0", "tries": 0, "failed": "9.2.0"}')
 	check(not SelfUpdate.offered({"version": "9.2.0"}), "the failed one is not offered again")
-	check(SelfUpdate.offered({"version": "1.3.0"}), "a later one is")
+	check(SelfUpdate.offered({"version": "9.3.0"}), "a later one is")
 	Files.remove(dir)
 
 
