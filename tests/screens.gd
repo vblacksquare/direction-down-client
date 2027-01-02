@@ -66,13 +66,6 @@ func run() -> void:
 	await until(func() -> bool: return not app.busy(), 60.0, "updated")
 	await settle(7.0 if shots != "" else 0.1)
 	await shot("05_home_ready")
-	shell.background.show_frame("warden")
-	await settle(0.3)
-	await shot("05b_home_ready_warden")
-	shell.background.show_frame("face")
-	await settle(0.3)
-	await shot("05c_home_ready_face")
-	shell.background.show_frame("towers")
 
 	set_faults({"rate": 4_000_000})
 	app.install("0.12.0-test1")

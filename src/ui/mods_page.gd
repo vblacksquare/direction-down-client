@@ -14,6 +14,8 @@ const TYPING_PAUSE := 0.12
 const LEAD := 0.3
 const FRAME_SHARE := 4000
 ## A picture that comes sooner, from the cache, shows no loader.
+## The frames of the game (art/) that covers of mods without a picture are cut from.
+const COVERS := ["towers", "warden", "lineup", "ring", "climb", "face", "swarm"]
 const PICTURE_PATIENCE := 0.15
 ## The kinds of things a mod may add, in the order they are told.
 const ADDS := ["character", "item", "ability", "enemy", "boss", "map", "planet", "mode", "interface", "look", "sound"]
@@ -669,7 +671,7 @@ func _draw_blank(frame: TextureRect, name: String) -> void:
 		return
 	# Which frame, how close and where: bytes of the name's sum, so that names alike do not get covers alike.
 	var sum := name.md5_buffer()
-	var which: String = LiveBackground.FRAMES[sum[0] % LiveBackground.FRAMES.size()]
+	var which: String = COVERS[sum[0] % COVERS.size()]
 	shell.fetch_cover(which)
 	var art: Texture2D = shell.covers[which]
 	if art:
